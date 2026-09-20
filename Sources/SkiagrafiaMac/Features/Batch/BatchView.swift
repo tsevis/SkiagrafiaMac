@@ -17,6 +17,7 @@ struct BatchView: View {
         }
         .task {
             batch.refreshEngineStatus()
+            batch.refreshTemplates()
             batch.restoreLastAuthorizedInputFolderIfAvailable()
         }
         .fileImporter(
@@ -143,6 +144,39 @@ private struct BatchControlsSidebar: View {
             }
 
             Section("2. Human triage") {
+                if !batch.availableTemplates.isEmpty {
+                    Menu("Use a saved template") {
+                        ForEach(batch.availableTemplates) { template in
+                            Button {
+                                batch.adopt(template)
+                            } label: {
+                                Text("\(template.name) — \(template.confirmedLabels.count) labels")
+                            }
+                        }
+                    }
+                    .disabled(batch.phase.isWorking)
+
+                    Text("A template proposes labels, a request and settings saved in the Python application. It never decides which images to include; that stays with Triage below.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                if !batch.appliedTemplateUnsupported.isEmpty {
+                    // A template applied in part, silently, would be worse
+                    // than one not offered at all.
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(
+                            "This template also sets things this app does not apply:",
+                            systemImage: "exclamationmark.triangle"
+                        )
+                        ForEach(batch.appliedTemplateUnsupported, id: \.setting) { item in
+                            Text("• \(item.setting): \(item.reason)")
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+
                 Text("Batch labels are mandatory human choices. No scan suggestion is treated as approved automatically. Use each included image’s Triage menu to exclude a global label only for that image.")
                     .foregroundStyle(.secondary)
                 TextField(

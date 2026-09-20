@@ -18,6 +18,7 @@ private final class SilentEngineClient: EngineClient, @unchecked Sendable {
     }
 
     func setupStatus(id: UUID) -> AsyncThrowingStream<EngineEvent, Error> { silentStream() }
+    func templates(id: UUID) -> AsyncThrowingStream<EngineEvent, Error> { silentStream() }
     func scan(_ request: ScanRequest, id: UUID) -> AsyncThrowingStream<EngineEvent, Error> { silentStream() }
     func process(_ request: ProcessRequest, id: UUID) -> AsyncThrowingStream<EngineEvent, Error> { silentStream() }
     func batchStart(_ request: BatchStartRequest, id: UUID) -> AsyncThrowingStream<EngineEvent, Error> { silentStream() }

@@ -98,6 +98,9 @@ struct EngineEvent: Codable, Equatable, Sendable {
     let layers: [EngineLayer]
     let outputs: EngineOutputMetadata?
     let setupStatus: EngineSetupStatus?
+    /// Templates reported by the read-only `templates` method. Additive
+    /// in protocol v1, so an older helper simply reports none.
+    let templates: [EngineTemplate]
     let batchStatus: EngineBatchStatus?
 
     init(
@@ -110,6 +113,7 @@ struct EngineEvent: Codable, Equatable, Sendable {
         layers: [EngineLayer] = [],
         outputs: EngineOutputMetadata? = nil,
         setupStatus: EngineSetupStatus? = nil,
+        templates: [EngineTemplate] = [],
         batchStatus: EngineBatchStatus? = nil
     ) {
         self.version = version
@@ -121,11 +125,13 @@ struct EngineEvent: Codable, Equatable, Sendable {
         self.layers = layers
         self.outputs = outputs
         self.setupStatus = setupStatus
+        self.templates = templates
         self.batchStatus = batchStatus
     }
 
     private enum CodingKeys: String, CodingKey {
         case version, id, kind, message, fractionCompleted, candidates, layers, outputs, setupStatus, batchStatus
+        case templates
     }
 
     init(from decoder: any Decoder) throws {
@@ -139,6 +145,7 @@ struct EngineEvent: Codable, Equatable, Sendable {
         layers = try container.decodeIfPresent([EngineLayer].self, forKey: .layers) ?? []
         outputs = try container.decodeIfPresent(EngineOutputMetadata.self, forKey: .outputs)
         setupStatus = try container.decodeIfPresent(EngineSetupStatus.self, forKey: .setupStatus)
+        templates = try container.decodeIfPresent([EngineTemplate].self, forKey: .templates) ?? []
         batchStatus = try container.decodeIfPresent(EngineBatchStatus.self, forKey: .batchStatus)
     }
 }

@@ -40,6 +40,53 @@ start the ML pipeline. It returns `completed` with a `setupStatus` object.
 }
 ```
 
+### `templates`
+
+Reports the batch templates saved in the local Python application, read from
+its conventional `~/.config/skiagrafia/templates` directory. Read-only, like
+`setupStatus`: it lists what is on disk and never writes, edits, or deletes a
+template. An unreadable template is skipped rather than hiding the rest, and an
+absent core yields an empty list.
+
+```json
+{
+  "version": "1",
+  "id": "AAAA1111-2222-3333-4444-555566667777",
+  "method": "templates",
+  "params": {}
+}
+```
+
+The terminal event carries a `templates` array:
+
+```json
+{
+  "id": "apple-run",
+  "name": "Apple run",
+  "createdAt": "2026-02-14T10:00:00+02:00",
+  "sourceImage": "product.png",
+  "confirmedLabels": ["Apple computer", "logo"],
+  "selectionRequest": "Only the leftmost machine.",
+  "outputMode": "vector",
+  "processingOptions": {"qualityProfile": "detailed", "speckle": 6},
+  "guideName": "Apple — The First 50 Years",
+  "unsupported": [
+    {"setting": "confirmedChildren", "reason": "This app confirms parent labels only."}
+  ]
+}
+```
+
+A template records more than this protocol carries, so `unsupported` names
+every setting it asks for that cannot be applied, with the reason. Only
+settings the template actually carries are listed, so it says what would be
+lost for that template rather than every gap in general. A template that is
+adopted without its `unsupported` list being shown has been applied in part,
+silently, which this protocol treats as worse than not offering it at all.
+
+`vtracer_quality` does not appear: it is the Python batch wizard's vocabulary
+for `quality_profile`, and is translated (`draft` to `fast`, `maximum` to
+`detailed`) into `processingOptions.qualityProfile` before it is reported.
+
 ### `scan`
 
 Performs semantic interrogation only. Its candidates are review suggestions,

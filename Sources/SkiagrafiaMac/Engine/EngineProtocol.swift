@@ -2,6 +2,7 @@ import Foundation
 
 enum EngineMethod: String, Codable, Sendable {
     case setupStatus
+    case templates
     case scan
     case process
     case batchStart
@@ -12,6 +13,7 @@ enum EngineMethod: String, Codable, Sendable {
 
 protocol EngineClient: Sendable {
     func setupStatus(id: UUID) -> AsyncThrowingStream<EngineEvent, Error>
+    func templates(id: UUID) -> AsyncThrowingStream<EngineEvent, Error>
     func scan(_ request: ScanRequest, id: UUID) -> AsyncThrowingStream<EngineEvent, Error>
     func process(_ request: ProcessRequest, id: UUID) -> AsyncThrowingStream<EngineEvent, Error>
     func batchStart(_ request: BatchStartRequest, id: UUID) -> AsyncThrowingStream<EngineEvent, Error>
@@ -56,7 +58,7 @@ struct EngineWireRequest: Codable, Equatable, Sendable {
     }
 
     init(id: UUID = UUID(), method: EngineMethod, params: SetupStatusRequest) {
-        precondition(method == .setupStatus)
+        precondition(method == .setupStatus || method == .templates)
         version = EngineWire.version
         self.id = id
         self.method = method
@@ -179,7 +181,7 @@ struct EngineWireRequest: Codable, Equatable, Sendable {
         id = try container.decode(UUID.self, forKey: .id)
         method = try container.decode(EngineMethod.self, forKey: .method)
         switch method {
-        case .setupStatus:
+        case .setupStatus, .templates:
             payload = .setupStatus(try container.decode(SetupStatusRequest.self, forKey: .params))
         case .scan:
             payload = .scan(try container.decode(ScanRequest.self, forKey: .params))

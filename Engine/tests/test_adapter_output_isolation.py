@@ -603,6 +603,93 @@ class AdapterOutputIsolationTests(unittest.TestCase):
         )
         self.assertEqual(options, {"speckle": 6})
 
+    def test_processing_options_carry_the_semantic_fallback_settings(self) -> None:
+        """A saved batch template records these, and the core's factory reads
+        both as per-run overrides, so there is no reason to drop them."""
+        options = self.adapter._processing_options(
+            {
+                "processingOptions": {
+                    "fallbackMode": "always_enrich",
+                    "enableTiledFallback": False,
+                }
+            }
+        )
+        self.assertEqual(options["fallbackMode"], "always_enrich")
+        self.assertIs(options["enableTiledFallback"], False)
+
+        overrides = self.adapter._interrogation_overrides("", options)
+        self.assertEqual(overrides["fallback_mode"], "always_enrich")
+        self.assertIs(overrides["enable_tiled_fallback"], False)
+
+        with self.assertRaisesRegex(ValueError, "fallbackMode"):
+            self.adapter._processing_options({"processingOptions": {"fallbackMode": "guess"}})
+
+    def _batch_template(self, **overrides):
+        legacy_root = self.adapter._legacy_root()
+        if not legacy_root.is_dir():
+            self.fail(f"The local core checkout is required for this test: {legacy_root}")
+        sys.path.insert(0, str(legacy_root))
+        try:
+            from core.batch_template import BatchTemplate
+        finally:
+            sys.path.remove(str(legacy_root))
+        fields = {
+            "name": "Apple run",
+            "created_at": "2026-01-01T00:00:00+00:00",
+            "source_image": "/tmp/shoot/product.png",
+            "confirmed_labels": ["product"],
+            "confirmed_children": {},
+            "output_mode": "vector",
+            "corner_threshold": 45,
+            "speckle": 6,
+            "length_threshold": 3.5,
+            "vtracer_quality": "maximum",
+        }
+        fields.update(overrides)
+        return BatchTemplate(**fields)
+
+    def test_a_template_maps_onto_the_settings_this_app_carries(self) -> None:
+        """vtracer_quality is quality_profile in the batch wizard's vocabulary;
+        the translation lives in ui/batch/batch_view.py and is mirrored here."""
+        entry = self.adapter._template_entry(Path("/tmp/apple-run.json"), self._batch_template())
+
+        self.assertEqual(entry["id"], "apple-run")
+        self.assertEqual(entry["name"], "Apple run")
+        self.assertEqual(entry["confirmedLabels"], ["product"])
+        self.assertEqual(entry["outputMode"], "vector")
+        options = entry["processingOptions"]
+        self.assertEqual(options["qualityProfile"], "detailed")
+        self.assertEqual(options["cornerThreshold"], 45)
+        self.assertEqual(options["speckle"], 6)
+        self.assertEqual(options["lengthThreshold"], 3.5)
+        # Whatever it maps must survive the same validation a request does.
+        self.assertEqual(
+            self.adapter._processing_options({"processingOptions": options}), options
+        )
+
+    def test_a_template_says_what_this_app_cannot_apply(self) -> None:
+        """Adopting a template while silently dropping part of it would be the
+        kind of half-truth the rest of this app refuses to tell."""
+        plain = self.adapter._template_entry(Path("/tmp/a.json"), self._batch_template())
+        self.assertEqual(plain["unsupported"], [])
+
+        loaded = self.adapter._template_entry(
+            Path("/tmp/b.json"),
+            self._batch_template(
+                confirmed_children={"product": ["label"]},
+                guide_path="/somewhere/else/skiagrafia_guide.toml",
+                preferred_vlm="qwen2.5vl:7b",
+                text_reasoner_model="gemma4:e4b",
+            ),
+        )
+        settings = [item["setting"] for item in loaded["unsupported"]]
+        self.assertEqual(
+            settings,
+            ["confirmedChildren", "guidePath", "preferredVLM", "textReasonerModel"],
+        )
+        for item in loaded["unsupported"]:
+            self.assertTrue(item["reason"], f"{item['setting']} has no reason")
+
     def test_manual_boxes_are_converted_to_real_source_pixels(self) -> None:
         detections = self.adapter._manual_detections(
             {

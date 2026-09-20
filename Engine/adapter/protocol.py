@@ -25,6 +25,7 @@ def _emit(
     outputs: dict[str, Any] | None = None,
     setup_status: dict[str, Any] | None = None,
     batch_status: dict[str, Any] | None = None,
+    templates: list[dict[str, Any]] | None = None,
 ) -> None:
     event: dict[str, Any] = {
         "version": PROTOCOL_VERSION,
@@ -41,6 +42,8 @@ def _emit(
         event["setupStatus"] = setup_status
     if batch_status is not None:
         event["batchStatus"] = batch_status
+    if templates is not None:
+        event["templates"] = templates
     with _EMIT_LOCK:
         # Third-party ML dependencies are allowed to log to `sys.stdout`.
         # Protocol output must remain on the original process stdout even
@@ -75,5 +78,5 @@ def _validate_initial_request(request: dict[str, Any]) -> None:
         raise ValueError("Request is missing id")
     if request.get("version") != PROTOCOL_VERSION:
         raise ValueError(f"Unsupported protocol version: {request.get('version')}")
-    if request.get("method") not in {"setupStatus", "scan", "process", "batchStart", "batchResume", "batchRetry"}:
+    if request.get("method") not in {"setupStatus", "templates", "scan", "process", "batchStart", "batchResume", "batchRetry"}:
         raise ValueError(f"Unsupported method: {request.get('method')}")

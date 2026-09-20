@@ -134,6 +134,10 @@ struct UnavailableEngineClient: EngineClient {
         unavailableStream()
     }
 
+    func templates(id: UUID) -> AsyncThrowingStream<EngineEvent, Error> {
+        unavailableStream()
+    }
+
     func scan(_ request: ScanRequest, id: UUID) -> AsyncThrowingStream<EngineEvent, Error> {
         unavailableStream()
     }

@@ -31,6 +31,10 @@ final class JSONLinesEngineClient: @unchecked Sendable, EngineClient {
         stream(for: EngineWireRequest(id: id, method: .setupStatus, params: SetupStatusRequest()))
     }
 
+    func templates(id: UUID) -> AsyncThrowingStream<EngineEvent, Error> {
+        stream(for: EngineWireRequest(id: id, method: .templates, params: SetupStatusRequest()))
+    }
+
     func scan(_ request: ScanRequest, id: UUID) -> AsyncThrowingStream<EngineEvent, Error> {
         stream(for: EngineWireRequest(id: id, method: .scan, params: request))
     }

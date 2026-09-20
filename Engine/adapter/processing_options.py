@@ -18,6 +18,7 @@ from typing import Any
 
 _QUALITY_PROFILES = ("fast", "balanced", "detailed")
 _INTERROGATION_PROFILES = ("fast", "balanced", "deep")
+_FALLBACK_MODES = ("adaptive_auto", "always_enrich", "moondream_only")
 _CORNER_THRESHOLD_RANGE = (30, 90)
 _SPECKLE_RANGE = (2, 20)
 _LENGTH_THRESHOLD_RANGE = (2.0, 8.0)
@@ -66,6 +67,8 @@ def _processing_options(params: dict[str, Any]) -> dict[str, Any]:
         "interrogationProfile": lambda v: _choice(
             v, "interrogationProfile", _INTERROGATION_PROFILES
         ),
+        "fallbackMode": lambda v: _choice(v, "fallbackMode", _FALLBACK_MODES),
+        "enableTiledFallback": lambda v: _flag(v, "enableTiledFallback"),
         "preservePathDetail": lambda v: _flag(v, "preservePathDetail"),
         "discoverParts": lambda v: _flag(v, "discoverParts"),
         "cornerThreshold": lambda v: _bounded_int(
@@ -100,6 +103,8 @@ def _preferences_with_options(
     mapping = {
         "qualityProfile": "quality_profile",
         "interrogationProfile": "interrogation_profile",
+        "fallbackMode": "interrogation_fallback_mode",
+        "enableTiledFallback": "enable_tiled_fallback",
         "preservePathDetail": "preserve_path_detail",
         "discoverParts": "discover_parts",
         "cornerThreshold": "vtracer_corner_threshold",
@@ -118,4 +123,8 @@ def _interrogation_overrides(selection_request: str, options: dict[str, Any]) ->
         overrides["profile"] = options["interrogationProfile"]
     if "discoverParts" in options:
         overrides["discover_parts"] = options["discoverParts"]
+    if "fallbackMode" in options:
+        overrides["fallback_mode"] = options["fallbackMode"]
+    if "enableTiledFallback" in options:
+        overrides["enable_tiled_fallback"] = options["enableTiledFallback"]
     return overrides

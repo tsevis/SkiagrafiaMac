@@ -243,3 +243,50 @@ struct EngineProcessingOptionsTests {
         #expect(EngineInterrogationProfile.allCases.map(\.rawValue) == ["fast", "balanced", "deep"])
     }
 }
+
+@MainActor
+struct BatchTemplateAdoptionTests {
+    private func template(unsupported: [EngineTemplateUnsupportedSetting] = []) throws -> EngineTemplate {
+        let reported = try JSONEncoder().encode(unsupported)
+        let line = """
+        {"id":"apple-run","name":"Apple run","createdAt":"2026-02-14T10:00:00+02:00",
+         "sourceImage":"product.png","confirmedLabels":["Apple computer","logo"],
+         "selectionRequest":"Only the leftmost machine.","outputMode":"vector",
+         "processingOptions":{"qualityProfile":"detailed","speckle":6,"interrogationProfile":"deep"},
+         "guideName":"Apple — The First 50 Years",
+         "unsupported":\(String(decoding: reported, as: UTF8.self))}
+        """
+        return try JSONDecoder().decode(EngineTemplate.self, from: Data(line.utf8))
+    }
+
+    /// Catches: a template being offered but not actually applied. It carries
+    /// the labels, the request, the output mode and the settings, and all four
+    /// have to land or adopting it means nothing.
+    @Test func adoptingATemplateAppliesEverythingItCarries() throws {
+        let batch = BatchModel(engineProvider: { UnavailableEngineClient(reason: "test") })
+        batch.adopt(try template())
+
+        #expect(batch.confirmedLabels == ["Apple computer", "logo"])
+        #expect(batch.selectionRequest == "Only the leftmost machine.")
+        #expect(batch.outputMode == .vector)
+        #expect(batch.processingOptions.qualityProfile == .detailed)
+        #expect(batch.processingOptions.speckle == 6)
+        #expect(batch.processingOptions.interrogationProfile == .deep)
+    }
+
+    /// Catches: the parts a template asks for that this app cannot apply being
+    /// swallowed. A template applied in part, silently, is worse than one not
+    /// offered at all.
+    @Test func adoptingATemplateSurfacesWhatItCannotApply() throws {
+        let batch = BatchModel(engineProvider: { UnavailableEngineClient(reason: "test") })
+        #expect(batch.appliedTemplateUnsupported.isEmpty)
+
+        batch.adopt(try template(unsupported: [
+            .init(setting: "confirmedChildren", reason: "Parent labels only."),
+            .init(setting: "preferredVLM", reason: "Chosen in Settings."),
+        ]))
+
+        #expect(batch.appliedTemplateUnsupported.count == 2)
+        #expect(batch.appliedTemplateUnsupported.first?.setting == "confirmedChildren")
+    }
+}

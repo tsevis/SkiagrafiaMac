@@ -22,6 +22,13 @@ enum EngineQualityProfile: String, Codable, CaseIterable, Sendable {
     }
 }
 
+/// What the local semantic step does when its first answer is not enough.
+enum EngineFallbackMode: String, Codable, CaseIterable, Sendable {
+    case adaptiveAuto = "adaptive_auto"
+    case alwaysEnrich = "always_enrich"
+    case moondreamOnly = "moondream_only"
+}
+
 /// How hard the local semantic step works before it answers.
 enum EngineInterrogationProfile: String, Codable, CaseIterable, Sendable {
     case fast, balanced, deep
@@ -47,6 +54,8 @@ enum EngineInterrogationProfile: String, Codable, CaseIterable, Sendable {
 struct EngineProcessingOptions: Codable, Equatable, Sendable {
     var qualityProfile: EngineQualityProfile?
     var interrogationProfile: EngineInterrogationProfile?
+    var fallbackMode: EngineFallbackMode?
+    var enableTiledFallback: Bool?
     var preservePathDetail: Bool?
     var discoverParts: Bool?
     var cornerThreshold: Int?
@@ -61,7 +70,8 @@ struct EngineProcessingOptions: Codable, Equatable, Sendable {
     static let lengthThresholdRange = 2.0...8.0
 
     var isEmpty: Bool {
-        qualityProfile == nil && interrogationProfile == nil && preservePathDetail == nil
+        qualityProfile == nil && interrogationProfile == nil && fallbackMode == nil
+            && enableTiledFallback == nil && preservePathDetail == nil
             && discoverParts == nil && cornerThreshold == nil && speckle == nil
             && lengthThreshold == nil && boxThreshold == nil && textThreshold == nil
     }
@@ -70,6 +80,8 @@ struct EngineProcessingOptions: Codable, Equatable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encodeIfPresent(qualityProfile, forKey: .qualityProfile)
         try container.encodeIfPresent(interrogationProfile, forKey: .interrogationProfile)
+        try container.encodeIfPresent(fallbackMode, forKey: .fallbackMode)
+        try container.encodeIfPresent(enableTiledFallback, forKey: .enableTiledFallback)
         try container.encodeIfPresent(preservePathDetail, forKey: .preservePathDetail)
         try container.encodeIfPresent(discoverParts, forKey: .discoverParts)
         try container.encodeIfPresent(cornerThreshold, forKey: .cornerThreshold)

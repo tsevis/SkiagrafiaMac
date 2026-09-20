@@ -16,6 +16,10 @@ final class BatchModel: ObservableObject {
     @Published var outputMode: EngineOutputMode = .vectorAndBitmap
     @Published private(set) var selectedPresetID: String?
     @Published var processingOptions = EngineProcessingOptions()
+    @Published private(set) var availableTemplates: [EngineTemplate] = []
+    /// What the most recently adopted template asked for and this app does not
+    /// apply. Shown rather than swallowed.
+    @Published private(set) var appliedTemplateUnsupported: [EngineTemplateUnsupportedSetting] = []
     @Published var isImportingFolder = false
     @Published var isRestoringBatch = false
     @Published private(set) var phase: BatchPhase = .empty
@@ -479,6 +483,41 @@ final class BatchModel: ObservableObject {
         guard let presetID,
               let preset = availablePresets.first(where: { $0.id == presetID }) else { return }
         updateSelectionRequest(preset.selectionRequest)
+    }
+
+    /// Adopt a template saved in the local Python application.
+    ///
+    /// Everything the template carries and this app understands is applied at
+    /// once, and whatever it asks for that cannot be applied is recorded for
+    /// the view to show. The reviewed folder and its per-image Triage are
+    /// untouched: a template proposes settings, not decisions about images.
+    func adopt(_ template: EngineTemplate) {
+        guard !phase.isWorking else { return }
+        confirmedLabels = template.confirmedLabels
+        updateSelectionRequest(template.selectionRequest)
+        outputMode = template.outputMode
+        processingOptions = template.processingOptions
+        appliedTemplateUnsupported = template.unsupported
+        clearPreviousRun()
+    }
+
+    /// Read the templates on disk. Read-only: nothing is written or removed.
+    func refreshTemplates() {
+        let requestID = UUID()
+        let engine = engineProvider()
+        Task { [weak self, engine] in
+            var found: [EngineTemplate] = []
+            do {
+                for try await event in engine.templates(id: requestID) {
+                    if !event.templates.isEmpty { found = event.templates }
+                }
+            } catch {
+                // A helper that cannot list templates is not a batch failure;
+                // the engine preflight already reports an unusable helper.
+                return
+            }
+            self?.availableTemplates = found
+        }
     }
 
     func refreshEngineStatus() {

@@ -113,6 +113,10 @@ from adapter.processing_options import (
     _preferences_with_options,
     _processing_options,
 )
+from adapter.templates import (
+    _available_templates,
+    _template_entry,
+)
 from adapter.protocol import (
     OperationCancelled,
     PROTOCOL_VERSION,
@@ -378,6 +382,22 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
     )
 
 
+def _templates(request_id: str) -> None:
+    """Report the batch templates saved in the local Python application.
+
+    Read-only, like the preflight: it lists what is on disk and never writes,
+    edits, or deletes a template.
+    """
+    templates = _available_templates()
+    _emit(
+        request_id,
+        "completed",
+        f"Found {len(templates)} local batch template{'s' if len(templates) != 1 else ''}",
+        fraction_completed=1.0,
+        templates=templates,
+    )
+
+
 def _run_operation(
     request: dict[str, Any],
     cancel_event: threading.Event,
@@ -389,6 +409,8 @@ def _run_operation(
         _emit(request_id, "started", f"Starting local {method}", fraction_completed=0.0)
         if method == "setupStatus":
             _setup_status(request_id)
+        elif method == "templates":
+            _templates(request_id)
         elif method == "scan":
             _scan(request_id, params, cancel_event)
         elif method == "process":

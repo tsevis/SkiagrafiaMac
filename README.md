@@ -47,6 +47,10 @@ into the sibling Python checkout. It does not use fake segmentation data.
 
 The Batch workspace is also local-only: choose a folder, explicitly include or
 skip each discovered image, add human-confirmed labels, and start processing.
+A batch template saved in the Python application can be adopted to propose the
+labels, request and settings it recorded; it never decides which images are
+included, and anything it asks for that this app does not apply is listed on
+screen rather than dropped quietly.
 An optional human-written selection request (for example, “only the leftmost
 red bag; exclude captions”) guides local semantic interpretation but never
 confirms a label or manufactures a mask; the reviewed labels and per-image
