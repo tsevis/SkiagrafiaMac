@@ -396,6 +396,15 @@ private struct BatchStatusSummary: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    // A completed job is not necessarily a job that did
+                    // everything asked of it. Without this line an operator
+                    // would have to open every row of a long run to find the
+                    // few images that reported anything.
+                    if let warningSummary {
+                        Label(warningSummary, systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
                 }
                 Spacer(minLength: 0)
             }
@@ -405,6 +414,13 @@ private struct BatchStatusSummary: View {
 
     private var skippedCount: Int {
         status?.jobs.filter { $0.status == .skipped }.count ?? 0
+    }
+
+    private var warningSummary: String? {
+        guard let status, status.warningCount > 0 else { return nil }
+        let warnings = "\(status.warningCount) warning\(status.warningCount == 1 ? "" : "s")"
+        let images = "\(status.imagesWithWarnings) image\(status.imagesWithWarnings == 1 ? "" : "s")"
+        return "\(warnings) across \(images)"
     }
 }
 
@@ -577,6 +593,16 @@ private struct BatchJobRow: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
+                }
+                // Shown for every status, not only `complete`: a job that
+                // failed late can still have said something useful about
+                // what it managed first.
+                ForEach(job.warnings, id: \.self) { warning in
+                    Label(warning, systemImage: "exclamationmark.triangle")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if job.status == .complete {
                     Text("\(job.layerCount) real layer\(job.layerCount == 1 ? "" : "s")")

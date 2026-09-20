@@ -25,6 +25,10 @@ struct PersistedBatchJob: Decodable {
     let outputs: EngineOutputMetadata?
     let excludedLabels: [String]?
     let selectionPolicies: [BatchLabelSelectionPolicy]?
+    /// Absent in a manifest written before the helper recorded these, so it
+    /// stays optional here and is read as "none" rather than failing the
+    /// whole restore.
+    let warnings: [String]?
 }
 
 enum BatchRestoreError: LocalizedError {

@@ -76,6 +76,41 @@ struct EngineBatchJob: Codable, Equatable, Identifiable, Sendable {
     let message: String?
     let layerCount: Int
     let outputs: EngineOutputMetadata?
+    /// What the pipeline could not do on this image: a check it skipped,
+    /// proposals it excluded, a ceiling it reached. The local core collapses
+    /// identical messages to one line carrying a count before they arrive.
+    let warnings: [String]
+
+    init(
+        id: String,
+        sourceURL: URL,
+        status: EngineBatchJobStatus,
+        message: String?,
+        layerCount: Int,
+        outputs: EngineOutputMetadata?,
+        warnings: [String] = []
+    ) {
+        self.id = id
+        self.sourceURL = sourceURL
+        self.status = status
+        self.message = message
+        self.layerCount = layerCount
+        self.outputs = outputs
+        self.warnings = warnings
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        sourceURL = try container.decode(URL.self, forKey: .sourceURL)
+        status = try container.decode(EngineBatchJobStatus.self, forKey: .status)
+        message = try container.decodeIfPresent(String.self, forKey: .message)
+        layerCount = try container.decode(Int.self, forKey: .layerCount)
+        outputs = try container.decodeIfPresent(EngineOutputMetadata.self, forKey: .outputs)
+        // Additive in protocol v1: a helper that predates batch warnings must
+        // still decode rather than failing the whole batch.
+        warnings = try container.decodeIfPresent([String].self, forKey: .warnings) ?? []
+    }
 }
 
 struct EngineBatchStatus: Codable, Equatable, Sendable {
@@ -86,6 +121,19 @@ struct EngineBatchStatus: Codable, Equatable, Sendable {
     let failed: Int
     let remaining: Int
     let jobs: [EngineBatchJob]
+
+    /// Every warning across the run. A 231-image batch that says nothing here
+    /// really did say nothing, which is worth being able to state.
+    var warningCount: Int {
+        jobs.reduce(0) { $0 + $1.warnings.count }
+    }
+
+    /// How many images reported at least one. Counted separately because one
+    /// image with four warnings and four images with one are different
+    /// situations for whoever has to act on them.
+    var imagesWithWarnings: Int {
+        jobs.count { !$0.warnings.isEmpty }
+    }
 }
 
 struct EngineEvent: Codable, Equatable, Sendable {
