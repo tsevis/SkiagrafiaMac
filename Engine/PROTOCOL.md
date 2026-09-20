@@ -1,0 +1,413 @@
+# Skiagrafia Engine Protocol v1
+
+The native app starts a **local executable** and exchanges one JSON object per
+line over standard input and standard output. Standard error is diagnostic-only
+and is never parsed as a protocol message. The helper never opens a network
+listener.
+
+Every request has a UUID `id`, and every operation request finishes with
+exactly one terminal event: `completed`, `cancelled`, or `failed`.
+
+## Requests
+
+All requests use this envelope:
+
+```json
+{
+  "version": "1",
+  "id": "16B4686A-08D3-4C11-8EE0-E31BEEA10C93",
+  "method": "scan",
+  "params": {}
+}
+```
+
+`sourceURL`, `outputDirectory`, and every URL returned by the helper are local
+`file:` URLs. Other URL schemes are invalid.
+
+### `setupStatus`
+
+Performs a read-only local preflight before processing. It may inspect the
+helper's Python runtime, the selected segmentation backend, and the configured
+local legacy source, but it must not download models, mutate preferences, or
+start the ML pipeline. It returns `completed` with a `setupStatus` object.
+
+```json
+{
+  "version": "1",
+  "id": "1EE043D5-FAF5-4A17-9030-B296F4257232",
+  "method": "setupStatus",
+  "params": {}
+}
+```
+
+### `scan`
+
+Performs semantic interrogation only. Its candidates are review suggestions,
+not masks or implied confirmed labels.
+
+```json
+{
+  "version": "1",
+  "id": "16B4686A-08D3-4C11-8EE0-E31BEEA10C93",
+  "method": "scan",
+  "params": {
+    "sourceURL": "file:///path/to/image.png",
+    "confirmedLabels": ["monitor"],
+    "selectionRequest": "Only the leftmost monitor; exclude captions."
+  }
+}
+```
+
+`selectionRequest` is optional bounded human semantic intent. It may guide the
+local interrogator's suggestions, but it is not a confirmed label, a geometry
+prompt, or a source of masks. The native review step remains authoritative.
+
+### `process`
+
+Runs the existing local single-image pipeline for the user-confirmed labels.
+The app supplies a unique local output directory for that run. The engine
+returns only actual generated mask and export paths; it must never invent
+layers when segmentation did not produce them. Every returned mask, alpha,
+SVG, and TIFF path must be a real file contained by `outputDirectory`.
+
+`manualDetections` is optional. Each entry is a user-drawn, normalized source
+rectangle and its label must also appear in `confirmedLabels`. The helper
+validates the rectangle before converting it to exact source pixels and passes
+it to the existing SAM manual-box pathway; it is never merely a canvas
+annotation or a fabricated mask.
+
+```json
+{
+  "version": "1",
+  "id": "A6BA95F5-74F2-46F8-9A2D-4652627FF9F5",
+  "method": "process",
+  "params": {
+    "sourceURL": "file:///path/to/image.png",
+    "confirmedLabels": ["monitor"],
+    "selectionRequest": "Only the leftmost monitor; exclude captions.",
+    "manualDetections": [
+      {
+        "id": "A6C590A5-3ABF-4CFE-92B6-C4FBECF81595",
+        "label": "monitor",
+        "boundingBox": {"x": 0.1, "y": 0.2, "width": 0.5, "height": 0.4}
+      }
+    ],
+    "outputDirectory": "file:///path/to/Skiagrafia/Exports/image-A6BA95F5"
+  }
+}
+```
+
+### `batchStart`
+
+Starts a durable, local-only batch run. The native app enumerates and reviews
+the folder before sending the exact `sourceURLs`; every source must be a
+supported local image contained by `inputDirectoryURL`. `confirmedLabels` are
+mandatory human choices. The helper copies those sources into
+`outputDirectory/.engine-input`, persists `native-batch-state.json`, and runs
+each job sequentially through the real local pipeline. It never scans an
+unreviewed folder path itself or fabricates a successful job.
+
+```json
+{
+  "version": "1",
+  "id": "BD821517-2B4A-4ED9-B537-E6E75FEA3867",
+  "method": "batchStart",
+  "params": {
+    "inputDirectoryURL": "file:///path/to/reviewed-images",
+    "sourceURLs": [
+      "file:///path/to/reviewed-images/product-a.png",
+      "file:///path/to/reviewed-images/product-b.png"
+    ],
+    "confirmedLabels": ["product"],
+    "selectionRequest": "Select the largest product only; exclude signage.",
+    "knowledgePackURL": "file:///path/to/reviewed-images/skiagrafia_guide.toml",
+    "triageDecisions": [
+      {
+        "sourceURL": "file:///path/to/reviewed-images/product-b.png",
+        "excludedLabels": [],
+        "selectionPolicies": [
+          {"label": "product", "selection": "largest"}
+        ]
+      }
+    ],
+    "outputDirectory": "file:///path/to/Skiagrafia/Batch/batch-BD821517"
+  }
+}
+```
+
+`outputDirectory` must be a new local directory outside the input directory.
+The helper reports a typed `batchStatus` at start and throughout progress. A
+failed input is recorded as failed while later inputs continue to run.
+
+For batch processing, `selectionRequest` is persisted in the native batch
+state before work begins. It may guide semantic interpretation, while explicit
+global labels and per-image Triage decisions remain the approval boundary.
+
+`knowledgePackURL` is optional. When supplied it must be the conventional
+local `skiagrafia_guide.toml` file inside `inputDirectoryURL`. Before any ML
+work begins, the helper copies it to `.engine-guide/` under `outputDirectory`;
+resumes validate and use only that staged snapshot, never a mutable external
+guide path.
+
+`triageDecisions` is optional and represents explicit human review for an
+already-selected source. Each `sourceURL` must be one of `sourceURLs`, and
+every `excludedLabels` value must already be in `confirmedLabels`. The helper
+removes only those labels for that source; it never treats a scan proposal as
+an exclusion. If a curator excludes every confirmed label for an image, that
+job is recorded as `skipped`, produces no masks or exports, and is terminal.
+
+A triage decision can also include `selectionPolicies` for included labels.
+Its `selection` is one of `all`, `leftmost`, `rightmost`, `largest`, or
+`smallest`. The helper passes that policy to the existing Python orchestrator,
+which first detects genuine instances and then keeps the requested real
+instance; a policy cannot reference an excluded or unconfirmed label.
+
+### `batchResume`
+
+Resumes pending work in a prior native batch directory. The helper reloads and
+validates the persisted state, including that each staged image remains inside
+the batch staging directory. A job left `running` by cancellation is reset to
+pending. A job marked complete is retained only if its real local output files
+still exist inside its job directory; otherwise it is queued again. Failed jobs
+remain visible as failed rather than being reported as successful.
+
+```json
+{
+  "version": "1",
+  "id": "249C43CC-C90E-478D-AEDE-5BE4F7C59A51",
+  "method": "batchResume",
+  "params": {
+    "outputDirectory": "file:///path/to/Skiagrafia/Batch/batch-BD821517"
+  }
+}
+```
+
+### `batchRetry`
+
+Retries only jobs that are currently recorded as `failed` in a native batch
+manifest. The caller sends explicit IDs, so completed images and jobs that are
+already pending cannot be re-run by accident. The helper resets only those
+failed entries to pending, persists the change, and then processes them with
+the same real local pipeline.
+
+```json
+{
+  "version": "1",
+  "id": "E42655C3-51D7-4F74-B9B5-A007D1014B07",
+  "method": "batchRetry",
+  "params": {
+    "outputDirectory": "file:///path/to/Skiagrafia/Batch/batch-BD821517",
+    "jobIDs": ["image-0002-a3bf7ea004e1"]
+  }
+}
+```
+
+### `cancel`
+
+Send this as a second JSON line on the stdin of an active `scan`, `process`,
+`batchStart`, `batchResume`, or `batchRetry` helper. `id` identifies this cancellation request; `params.requestID` identifies
+the operation to stop. The cancellation request itself receives its own
+`started` / terminal acknowledgement. The active operation receives the
+terminal `cancelled` event.
+
+```json
+{
+  "version": "1",
+  "id": "0BC438ED-76BB-4EA2-92D3-CDA84A8B1DFE",
+  "method": "cancel",
+  "params": {
+    "requestID": "A6BA95F5-74F2-46F8-9A2D-4652627FF9F5"
+  }
+}
+```
+
+Cancellation is cooperative: the adapter stops at the next safe pipeline
+boundary, releases its pipeline cache, and reports `cancelled`. The native app
+may subsequently start a new isolated helper process.
+
+## Events
+
+```json
+{
+  "version": "1",
+  "id": "A6BA95F5-74F2-46F8-9A2D-4652627FF9F5",
+  "kind": "progress",
+  "message": "Object masks",
+  "fractionCompleted": 0.44,
+  "candidates": [],
+  "layers": []
+}
+```
+
+`kind` is one of:
+
+- `started`, `progress`, `candidates`, `layers`, `warning`
+- terminal: `completed`, `cancelled`, `failed`
+
+`fractionCompleted` is optional and, when present, is in `0...1`. Bounding
+boxes use normalized coordinates (`x`, `y`, `width`, `height`) in `0...1` with
+their origin at the top-left of the source image.
+
+`candidates` uses this shape:
+
+```json
+{
+  "id": "monitor",
+  "label": "monitor",
+  "confidence": 0.82,
+  "boundingBox": null
+}
+```
+
+`layers` is emitted for real completed processing results:
+
+```json
+{
+  "id": "layer-001-monitor",
+  "label": "monitor",
+  "role": "parent",
+  "parentID": null,
+  "parentLabel": null,
+  "confidence": 0.91,
+  "source": "grounded-sam",
+  "boundingBox": {"x": 0.1, "y": 0.2, "width": 0.5, "height": 0.4},
+  "maskURL": "file:///path/to/layer-001-monitor_mask.png",
+  "alphaURL": "file:///path/to/source_layer-001-monitor.tiff"
+}
+```
+
+`maskURL` is a full-source-size transparent PNG. Its alpha channel is the
+actual 8-bit pipeline mask, so the native canvas can tint it without changing
+mask pixels or using a fabricated preview. `alphaURL` is optional when the
+selected engine output mode has no alpha export.
+
+Processing completion also carries typed output metadata:
+
+```json
+{
+  "outputDirectory": "file:///path/to/Skiagrafia/Exports/image-A6BA95F5",
+  "svgURL": "file:///path/to/image.svg",
+  "tiffURLs": ["file:///path/to/image_layer-001-monitor.tiff"]
+}
+```
+
+### `batchStatus` payload
+
+Batch events include a durable summary. `outputs` is present only for a job
+whose SVG/TIFF paths were actually produced and validated inside that job's
+local output directory.
+
+```json
+{
+  "batchID": "batch-21e20d36a4a1",
+  "outputDirectory": "file:///path/to/Skiagrafia/Batch/batch-BD821517",
+  "total": 2,
+  "completed": 1,
+  "failed": 0,
+  "remaining": 1,
+  "jobs": [
+    {
+      "id": "image-0001-7db2c9d5a86c",
+      "sourceURL": "file:///path/to/reviewed-images/product-a.png",
+      "status": "complete",
+      "message": "Completed with 3 real layers",
+      "layerCount": 3,
+      "outputs": {
+        "outputDirectory": "file:///path/to/Skiagrafia/Batch/batch-BD821517/jobs/image-0001-7db2c9d5a86c",
+        "svgURL": "file:///path/to/Skiagrafia/Batch/batch-BD821517/jobs/image-0001-7db2c9d5a86c/product-a.svg",
+        "tiffURLs": ["file:///path/to/Skiagrafia/Batch/batch-BD821517/jobs/image-0001-7db2c9d5a86c/product-a_layer-001.tiff"]
+      }
+    }
+  ]
+}
+```
+
+Job `status` is one of `pending`, `running`, `complete`, `failed`, or
+`skipped`. A skipped job is an explicit per-image human triage decision; it
+has no output metadata and is not retried automatically.
+
+The Swift client ignores acknowledgement events whose `id` belongs to its
+internal `cancel` request, while still requiring a terminal event for the
+original operation.
+
+### `setupStatus` payload
+
+The terminal event for `setupStatus` contains this typed, read-only payload:
+
+```json
+{
+  "isReady": false,
+  "legacySourceURL": "file:///path/to/local/skiagrafia",
+  "pythonVersion": "3.12.11",
+  "configuredSegmentationBackend": "mlx-sam3",
+  "effectiveSegmentationBackend": "mlx-sam3",
+  "components": [
+    {
+      "id": "helper",
+      "title": "Development helper",
+      "state": "ready",
+      "detail": "Bundled development JSON-Lines adapter is running.",
+      "remediation": null
+    },
+    {
+      "id": "python-runtime",
+      "title": "Local Python core runtime",
+      "state": "ready",
+      "detail": "Python 3.13.14 at /local/runtime/python",
+      "remediation": null
+    },
+    {
+      "id": "model-library",
+      "title": "Model library",
+      "state": "error",
+      "detail": "/local/models — missing: SAM 2.1 checkpoint",
+      "remediation": "Install the asset locally, then run Check Local Engine again."
+    },
+    {
+      "id": "mlx-sam3",
+      "title": "MLX SAM 3 requirements",
+      "state": "error",
+      "detail": "Python: not found; source: /local/models/mlx_sam3",
+      "remediation": "No SAM 2.1 fallback will be used."
+    }
+  ],
+  "issues": [
+    {
+      "id": "mlx-python-version",
+      "severity": "error",
+      "message": "MLX SAM 3 requires Python 3.13+.",
+      "remediation": "Choose SAM 2.1 or configure a Python 3.13 helper."
+    }
+  ]
+}
+```
+
+`components` is additive in protocol v1. It makes the development preflight
+separate the running helper, locked Python 3.13 runtime, local model library,
+semantic VLM route, and (only when selected) MLX SAM 3 requirements. Each
+component `state` is
+`ready`, `warning`, `error`, or `notRequired`. An unavailable helper cannot
+emit `setupStatus`; in that case the native client reports the helper launch
+failure directly and must not claim that any other component was checked.
+
+`severity` is `info`, `warning`, or `error`. The native app may enable
+processing only when `isReady` is `true`; it must not silently select a
+different backend.
+
+The `semantic-vlm` component is also read-only. In managed-local mode it checks
+the existing `llama-server` plus the selected cached weights/projector pairs,
+but does not start a model. In Ollama or externally managed llama.cpp mode it
+validates that the configured endpoint is loopback-only and intentionally does
+not contact it. A missing managed-local primary VLM is an error; a missing
+fallback is a quality warning.
+
+When MLX SAM 3 is selected, the development adapter checks the local core
+Python 3.13 runtime and its local `mlx`/`sam3` imports. A ready MLX run returns
+the worker's actual masks; a missing runtime remains an error and is never
+replaced by fabricated data, an implicit SAM 2.1 run, or a non-MLX substitute
+for a manually prompted geometric box.
+
+For a manual MLX prompt, a worker may return more than one actual mask. The
+adapter selects the result with the greatest mask-to-prompt IoU, using the
+model score only as a tie-breaker. No returned mask intersecting the requested
+box is an error, not a rectangular fallback.

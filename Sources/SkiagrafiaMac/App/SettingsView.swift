@@ -1,0 +1,105 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct SettingsView: View {
+    @AppStorage("modelsDirectory") private var modelsDirectory = ""
+    @AppStorage("engineHelperPath") private var engineHelperPath = ""
+    @AppStorage("developmentSegmentationBackend") private var developmentSegmentationBackend = "automatic"
+    @AppStorage("mlxPythonPath") private var mlxPythonPath = ""
+    @State private var isChoosingHelper = false
+    @State private var isChoosingModelsDirectory = false
+    @State private var selectionError: String?
+
+    var body: some View {
+        Form {
+            Section("Local engine") {
+                LabeledContent("Model library") {
+                    HStack {
+                        TextField("Not configured", text: $modelsDirectory)
+                        Button("Choose…") {
+                            isChoosingModelsDirectory = true
+                        }
+                    }
+                }
+                LabeledContent("Helper override") {
+                    HStack {
+                        TextField("Use bundled development helper", text: $engineHelperPath)
+                        Button("Choose…") {
+                            isChoosingHelper = true
+                        }
+                        if !engineHelperPath.isEmpty {
+                            Button("Use Bundled") {
+                                engineHelperPath = ""
+                                selectionError = nil
+                            }
+                        }
+                    }
+                }
+
+                Picker("Development segmentation backend", selection: $developmentSegmentationBackend) {
+                    Text("Automatic").tag("automatic")
+                    Text("SAM 2.1").tag("sam2")
+                    Text("MLX SAM 3").tag("mlx-sam3")
+                }
+
+                TextField("MLX Python 3.13 runtime override (optional)", text: $mlxPythonPath)
+
+                Text("A development app built with Scripts/build-app.sh uses its bundled helper automatically. This optional override is only for testing another local executable. Automatic preserves the legacy local preference. The selected model library and explicit backend are passed only to the development helper as in-memory overrides; they never edit the sibling Python checkout or its preferences.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Text("MLX SAM 3 automatically uses the existing local Skiagrafia Python 3.13 runtime. This field is only a verified local override. Check Local Engine verifies the runtime, MLX, source, and checkpoint; text detection and manual geometric boxes remain MLX-only when selected.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                if let selectionError {
+                    Label(selectionError, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .padding()
+        .frame(width: 560)
+        .fileImporter(
+            isPresented: $isChoosingHelper,
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: false
+        ) { result in
+            guard case let .success(urls) = result, let url = urls.first else { return }
+            chooseHelper(url)
+        }
+        .fileImporter(
+            isPresented: $isChoosingModelsDirectory,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            guard case let .success(urls) = result, let url = urls.first else { return }
+            chooseModelsDirectory(url)
+        }
+    }
+
+    private func chooseHelper(_ url: URL) {
+        guard url.isFileURL, FileManager.default.isExecutableFile(atPath: url.path) else {
+            selectionError = "The selected helper must be a local executable file."
+            return
+        }
+        engineHelperPath = url.path
+        selectionError = nil
+    }
+
+    private func chooseModelsDirectory(_ url: URL) {
+        guard url.isFileURL else {
+            selectionError = "The selected model library must be a local folder."
+            return
+        }
+        let values = try? url.resourceValues(forKeys: [.isDirectoryKey])
+        guard values?.isDirectory == true else {
+            selectionError = "The selected model library must be a local folder."
+            return
+        }
+        modelsDirectory = url.path
+        selectionError = nil
+    }
+}

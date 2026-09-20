@@ -1,0 +1,14 @@
+# SwiftPM build products
+.build/
+*.xcodeproj
+.swiftpm/
+
+# Python bytecode from the engine adapter
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
+
+# Adapter scratch state
+*.tmp

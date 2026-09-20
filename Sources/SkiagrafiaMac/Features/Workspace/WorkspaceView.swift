@@ -1,0 +1,486 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct WorkspaceView: View {
+    @EnvironmentObject private var workspace: WorkspaceModel
+
+    var body: some View {
+        NavigationSplitView {
+            ControlsSidebar()
+                .navigationSplitViewColumnWidth(min: 250, ideal: 280, max: 340)
+        } content: {
+            ImageCanvasView()
+                .navigationSplitViewColumnWidth(min: 520, ideal: 760)
+        } detail: {
+            LayersSidebar()
+                .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 380)
+        }
+        .task {
+            workspace.refreshEngineStatus()
+        }
+        .fileImporter(
+            isPresented: $workspace.isImporting,
+            allowedContentTypes: [.image],
+            allowsMultipleSelection: false
+        ) { result in
+            guard case let .success(urls) = result, let url = urls.first else {
+                return
+            }
+            workspace.loadImage(from: url)
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button("Open Image…", systemImage: "plus") {
+                    workspace.requestImageImport()
+                }
+
+                Button("Scan", systemImage: "viewfinder") {
+                    workspace.scan()
+                }
+                .disabled(!workspace.canScan)
+
+                Button("Process", systemImage: "wand.and.stars") {
+                    workspace.process()
+                }
+                .disabled(!workspace.canProcess)
+
+                if workspace.canCancel {
+                    Button("Cancel", systemImage: "xmark") {
+                        workspace.cancelActiveOperation()
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct ControlsSidebar: View {
+    @EnvironmentObject private var workspace: WorkspaceModel
+
+    var body: some View {
+        Form {
+            Section("Local engine") {
+                EngineReadinessView(readiness: workspace.engineReadiness)
+
+                Button("Check Local Engine", systemImage: "arrow.clockwise") {
+                    workspace.refreshEngineStatus()
+                }
+                .disabled(workspace.engineReadiness == .checking)
+
+                if case .needsAttention = workspace.engineReadiness {
+                    Text("Update the development helper or backend in Settings, then check again.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Section("Image") {
+                if let image = workspace.importedImage {
+                    LabeledContent("File", value: image.url.lastPathComponent)
+                    LabeledContent(
+                        "Pixels",
+                        value: "\(Int(image.pixelSize.width)) × \(Int(image.pixelSize.height))"
+                    )
+                } else {
+                    ContentUnavailableView(
+                        "No image selected",
+                        systemImage: "photo",
+                        description: Text("Open or drop an image to begin."))
+                }
+
+                Button("Open Image…") {
+                    workspace.requestImageImport()
+                }
+            }
+
+            Section("Scan") {
+                Text(workspace.phase.title)
+                    .foregroundStyle(workspace.phase.isWorking ? .secondary : .primary)
+
+                if case let .scanning(progress) = workspace.phase, let progress {
+                    ProgressView(value: progress)
+                }
+
+                if case let .processing(progress, _) = workspace.phase, let progress {
+                    ProgressView(value: progress)
+                }
+
+                Button("Scan Image") {
+                    workspace.scan()
+                }
+                .disabled(!workspace.canScan)
+            }
+
+            Section("Selection request") {
+                TextField(
+                    "e.g. only the leftmost red bag; exclude captions",
+                    text: Binding(
+                        get: { workspace.selectionRequest },
+                        set: { request in
+                            workspace.updateSelectionRequest(request)
+                        }
+                    ),
+                    axis: .vertical
+                )
+                .lineLimit(2...4)
+                .disabled(workspace.phase.isWorking)
+
+                Text("Optional human intent guides the local semantic scan. Review and confirm labels before processing; it never creates a mask on its own.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Confirmed labels") {
+                HStack {
+                    TextField("e.g. monitor", text: $workspace.labelDraft)
+                        .onSubmit(workspace.addConfirmedLabel)
+                    Button("Add", action: workspace.addConfirmedLabel)
+                        .disabled(workspace.labelDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+
+                if workspace.confirmedLabels.isEmpty {
+                    Text("Optional labels from the review step will appear here.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(workspace.confirmedLabels, id: \.self) { label in
+                        HStack {
+                            Text(label)
+                            Spacer()
+                            Button("Remove", systemImage: "xmark.circle") {
+                                workspace.removeConfirmedLabel(label)
+                            }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                }
+                Text("Use labels such as ‘letters’ or ‘digits’ when you need separate typography layers. The local core validates each proposed glyph against real detector geometry.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Manual boxes") {
+                Text(
+                    workspace.usesMLXSAM3
+                        ? "Draw an explicit box when text detection misses an object. MLX SAM 3 receives it as a real geometric prompt."
+                        : "Draw an explicit box when text detection misses an object. The local engine uses it as a real SAM 2.1 prompt."
+                )
+                    .foregroundStyle(.secondary)
+
+                Menu("Draw Manual Box", systemImage: "rectangle.dashed") {
+                    ForEach(workspace.confirmedLabels, id: \.self) { label in
+                        Button(label) {
+                            workspace.beginManualBox(for: label)
+                        }
+                    }
+                }
+                .disabled(!workspace.canDrawManualBox)
+
+                if let activeLabel = workspace.activeManualBoxLabel {
+                    Label("Drawing a box for ‘\(activeLabel)’", systemImage: "pencil.tip")
+                        .foregroundStyle(.orange)
+                    Button("Cancel Manual Box") {
+                        workspace.cancelManualBox()
+                    }
+                }
+
+                if workspace.manualDetections.isEmpty {
+                    Text("No manual prompts yet.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(workspace.manualDetections) { detection in
+                        ManualDetectionRow(detection: detection) {
+                            workspace.removeManualDetection(detection)
+                        }
+                    }
+                }
+            }
+
+            Section("Process") {
+                Text("Confirm one or more labels, then create real local masks and exports.")
+                    .foregroundStyle(.secondary)
+
+                Button("Process Confirmed Labels", systemImage: "wand.and.stars") {
+                    workspace.process()
+                }
+                .disabled(!workspace.canProcess)
+
+                if workspace.canCancel {
+                    Button("Cancel Processing", role: .destructive) {
+                        workspace.cancelActiveOperation()
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct ManualDetectionRow: View {
+    let detection: ManualDetection
+    let remove: () -> Void
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(detection.label)
+                Text(
+                    "Manual prompt · \(Int((detection.boundingBox.width * 100).rounded()))% × \(Int((detection.boundingBox.height * 100).rounded()))%"
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Remove", systemImage: "xmark.circle") {
+                remove()
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+        }
+    }
+}
+
+struct EngineReadinessView: View {
+    let readiness: EngineReadiness
+
+    var body: some View {
+        switch readiness {
+        case .unknown, .checking:
+            HStack(spacing: 8) {
+                if case .checking = readiness {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+                Text(readiness.title)
+                    .foregroundStyle(.secondary)
+            }
+        case let .ready(status):
+            Label(readiness.title, systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+            if let source = status.legacySourceURL {
+                Text(source.path)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+            }
+            SetupComponents(components: status.components)
+            SetupIssues(issues: status.issues)
+        case let .needsAttention(status):
+            Label(readiness.title, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            SetupComponents(components: status.components)
+            SetupIssues(issues: status.issues)
+        case .unavailable:
+            Label(readiness.title, systemImage: "xmark.octagon.fill")
+                .foregroundStyle(.red)
+        }
+    }
+}
+
+private struct SetupComponents: View {
+    let components: [EngineSetupComponent]
+
+    var body: some View {
+        ForEach(components) { component in
+            VStack(alignment: .leading, spacing: 2) {
+                Label(component.title, systemImage: symbol(for: component.state))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(color(for: component.state))
+                Text(component.detail)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                if let remediation = component.remediation {
+                    Text(remediation)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func symbol(for state: EngineSetupComponentState) -> String {
+        switch state {
+        case .ready:
+            "checkmark.circle.fill"
+        case .warning:
+            "exclamationmark.circle.fill"
+        case .error:
+            "xmark.octagon.fill"
+        case .notRequired:
+            "minus.circle"
+        }
+    }
+
+    private func color(for state: EngineSetupComponentState) -> Color {
+        switch state {
+        case .ready:
+            .green
+        case .warning:
+            .orange
+        case .error:
+            .red
+        case .notRequired:
+            .secondary
+        }
+    }
+}
+
+private struct SetupIssues: View {
+    let issues: [EngineSetupIssue]
+
+    var body: some View {
+        ForEach(issues) { issue in
+            VStack(alignment: .leading, spacing: 2) {
+                Text(issue.message)
+                    .font(.caption)
+                    .foregroundStyle(color(for: issue.severity))
+                if let remediation = issue.remediation {
+                    Text(remediation)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func color(for severity: EngineSetupIssueSeverity) -> Color {
+        switch severity {
+        case .info:
+            .secondary
+        case .warning:
+            .orange
+        case .error:
+            .red
+        }
+    }
+}
+
+private struct LayersSidebar: View {
+    @EnvironmentObject private var workspace: WorkspaceModel
+
+    var body: some View {
+        List {
+            if workspace.candidates.isEmpty {
+                ContentUnavailableView(
+                    "No scan suggestions yet",
+                    systemImage: "square.3.layers.3d",
+                    description: Text("Scan, confirm labels, then process to create actual layers."))
+            } else {
+                Section("Scan suggestions") {
+                    ForEach(workspace.candidates) { candidate in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(candidate.label)
+                                if let confidence = candidate.confidence {
+                                    Text("\(Int(confidence * 100))% confidence")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            Button("Confirm") {
+                                workspace.confirmCandidate(candidate)
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(workspace.confirmedLabels.contains(candidate.label.lowercased()))
+                        }
+                    }
+                }
+            }
+
+            if !workspace.processedLayers.isEmpty {
+                Section("Processed layers") {
+                    ForEach(workspace.processedLayers) { layer in
+                        ProcessedLayerRow(
+                            layer: layer,
+                            isVisible: !workspace.hiddenLayerIDs.contains(layer.id)
+                        ) {
+                            workspace.toggleLayerVisibility(layer)
+                        }
+                    }
+                }
+            }
+
+            if let status = workspace.exportStatus, let outputs = workspace.outputs {
+                Section("Local export") {
+                    Label(status, systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                    Text(outputs.outputDirectory.path)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                    Button("Show in Finder", systemImage: "folder") {
+                        workspace.revealOutputs()
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct ProcessedLayerRow: View {
+    let layer: EngineLayer
+    let isVisible: Bool
+    let toggleVisibility: () -> Void
+
+    var body: some View {
+        HStack(spacing: 9) {
+            MaskThumbnail(url: layer.maskURL)
+                .frame(width: 38, height: 38)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(layer.label)
+                Text(layer.role.capitalized + (layer.alphaURL == nil ? " · mask only" : " · alpha TIFF"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(isVisible ? "Hide" : "Show", systemImage: isVisible ? "eye" : "eye.slash") {
+                toggleVisibility()
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+        }
+    }
+}
+
+private struct MaskThumbnail: View {
+    let url: URL
+
+    var body: some View {
+        ZStack {
+            Checkerboard()
+            if let image = NSImage(contentsOf: url) {
+                Image(nsImage: image)
+                    .resizable()
+                    .interpolation(.none)
+                    .aspectRatio(contentMode: .fit)
+                    .padding(2)
+            } else {
+                Image(systemName: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 5))
+    }
+}
+
+private struct Checkerboard: View {
+    var body: some View {
+        Canvas { context, size in
+            let square: CGFloat = 6
+            for row in 0...Int(size.height / square) {
+                for column in 0...Int(size.width / square) where (row + column).isMultiple(of: 2) {
+                    context.fill(
+                        Path(CGRect(x: CGFloat(column) * square, y: CGFloat(row) * square, width: square, height: square)),
+                        with: .color(.gray.opacity(0.24))
+                    )
+                }
+            }
+        }
+        .background(.gray.opacity(0.11))
+    }
+}

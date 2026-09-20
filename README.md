@@ -1,0 +1,116 @@
+# Skiagrafia for macOS
+
+The local native macOS application for Skiagrafia.
+
+The app uses SwiftUI for its user experience and talks to a locally bundled
+engine helper through a versioned JSON Lines protocol. It does not depend on
+GitHub or a hosted service at runtime. Existing local Ollama or llama.cpp
+installations remain optional engine backends.
+
+## Development
+
+```bash
+swift test
+swift run SkiagrafiaMac
+Scripts/build-app.sh
+open .build/Skiagrafia.app
+```
+
+`Scripts/build-app.sh` ad-hoc signs the finished local development bundle after
+assembling it, copies the development JSON-Lines helper into
+`Contents/Resources/Engine`, and verifies that ad-hoc signature so macOS
+LaunchServices can run the rebuilt `.app`. The built `.app` finds that helper
+automatically; a helper path in Settings is only an optional local override.
+This is not a bundled Python runtime, Developer ID signature, or notarized
+distribution build.
+
+The current Single Image slice provides image import and drag-and-drop, a live
+semantic scan/review step, confirmed-label processing, actual local mask
+overlays, layer previews, manual SAM box prompts, and export status. A development-only headless
+adapter calls the existing local Python pipeline and writes its generated SVG,
+TIFF, and transparent PNG mask previews to a per-run local Application Support
+export directory. Before invoking the legacy pipeline it copies the selected
+image into an internal run staging folder, so legacy source- or
+working-directory-derived outputs cannot be written beside the user's image or
+into the sibling Python checkout. It does not use fake segmentation data.
+
+The Batch workspace is also local-only: choose a folder, explicitly include or
+skip each discovered image, add human-confirmed labels, and start processing.
+An optional human-written selection request (for example, “only the leftmost
+red bag; exclude captions”) guides local semantic interpretation but never
+confirms a label or manufactures a mask; the reviewed labels and per-image
+Triage remain authoritative and the request is frozen in a new batch manifest.
+For an ambiguous included image, its Triage menu can exclude one global label
+only for that source; excluding every label records an honest skipped job and
+does not manufacture masks or exports. This mirrors the current local Python
+curator workflow while retaining the decision in the native batch manifest.
+The same Triage menu can select the actual leftmost, rightmost, largest, or
+smallest detected instance for a label on one image; this is passed to the
+existing Python orchestrator after it detects real instances.
+If the chosen folder contains the Python project's conventional
+`skiagrafia_guide.toml` Domain Guide, the native helper snapshots that local
+guide into the isolated batch and passes it to the real pipeline; a resumed
+batch never silently reads a subsequently changed guide file.
+The helper copies only that reviewed selection into an isolated batch staging directory,
+processes jobs sequentially with the real local pipeline, and writes durable
+per-job status and actual SVG/TIFF metadata under the batch output directory.
+Interrupted pending jobs can be resumed; missing completed outputs are never
+presented as valid and are queued for processing again. A failed input remains
+visible as failed while the remaining inputs continue, and can be retried
+explicitly without re-running completed jobs. The Batch view calculates its
+throughput and ETA only after an image actually finishes, using local elapsed
+time; each completed job can reveal only its validated local output directory.
+Up to eight native batch output folders started by the app are retained as recent
+entries; opening an existing folder to resume it never changes that list.
+Forgetting one removes only that local reference, never any generated output.
+
+At launch the workspace performs a read-only local engine preflight. It shows
+the configured/effective segmentation backend and reports compatibility errors
+before Process is enabled; it never silently falls back to another backend.
+It also separates the semantic VLM route from segmentation: managed-local mode
+checks its existing `llama-server` and model/projector pairs without starting a
+model; Ollama and externally managed llama.cpp are checked only for a valid
+loopback endpoint and are not contacted during preflight.
+The Settings window can select `Automatic`, `SAM 2.1`, or `MLX SAM 3` for the
+development helper only. This selection does not edit the sibling Python
+checkout or `~/.config/skiagrafia/preferences.json`.
+
+`swift run` does not assemble an `.app` resource bundle, so set
+`SKIAGRAFIA_ENGINE_HELPER` only when running that command directly. The built
+development app needs no manual helper-path configuration. For this checkout,
+the direct SwiftPM invocation is:
+
+```bash
+export SKIAGRAFIA_ENGINE_HELPER="$PWD/Engine/run-development-engine.sh"
+swift run SkiagrafiaMac
+```
+
+The development adapter reads the sibling local `skiagrafia` checkout, or the
+path given by `SKIAGRAFIA_LEGACY_SOURCE`. Its bundled launcher searches upward
+from the development `.app` for that sibling checkout and invokes the existing
+locked environment with `uv --offline --no-sync`; it does not install Python,
+sync packages, perform source-control, or access a network on its own.
+
+The app retains security-scoped bookmarks for the last batch input folder and
+for one explicitly opened external batch folder. This lets a user restore a
+previously authorized local folder without trusting arbitrary saved paths.
+The app keeps the authorization active while its batch model needs it. The
+development build is not sandboxed, so this is forward-compatible authorization
+plumbing rather than a claim of sandboxed-helper release support. See
+[`documents/Development-and-Release-Bundles.md`](documents/Development-and-Release-Bundles.md)
+for the exact packaging boundary.
+
+The sibling checkout's existing Python 3.13 environment is also the default
+MLX SAM 3 runtime. When Automatic resolves to MLX or MLX SAM 3 is selected, the
+adapter launches a strict local worker from that runtime and returns only its
+actual MLX masks. It never substitutes SAM 2.1 for MLX detection or manual
+geometric box prompts. Check Local Engine verifies Python, `mlx`, `sam3`, the local source, and
+its checkpoint; an optional Settings path (or `SKIAGRAFIA_MLX_PYTHON`) can
+override that runtime only when it already exists locally. For a local
+development check using SAM 2.1 instead, select `SAM 2.1` in Settings or set
+`SKIAGRAFIA_ENGINE_SEGMENTATION_BACKEND=sam2` for that launch.
+
+When MLX SAM 3 returns several real proposals for a manual box, the adapter
+selects the one with the highest mask-to-prompt IoU (then model confidence).
+An empty result or a mask with no intersection with the drawn box remains an
+explicit processing error; it is never turned into a rectangular substitute.

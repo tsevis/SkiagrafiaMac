@@ -1,0 +1,95 @@
+import Foundation
+
+enum AppWorkspaceMode: String, CaseIterable, Identifiable {
+    case singleImage
+    case batch
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .singleImage:
+            "Single Image"
+        case .batch:
+            "Batch"
+        }
+    }
+}
+
+enum BatchPhase: Equatable {
+    case empty
+    case ready(imageCount: Int)
+    case running(progress: Double?, message: String)
+    case cancelled
+    case completed(message: String)
+    case failed(message: String)
+
+    var title: String {
+        switch self {
+        case .empty:
+            "Choose a local image folder to begin"
+        case let .ready(imageCount):
+            imageCount == 0
+                ? "Select one or more local images to continue"
+                : String(imageCount) + " selected local image" + (imageCount == 1 ? "" : "s") + " ready"
+        case let .running(progress, message):
+            if let progress {
+                "Processing " + String(Int((progress * 100).rounded())) + "% — " + message
+            } else {
+                "Processing — " + message
+            }
+        case .cancelled:
+            "Batch cancelled; unfinished images can be resumed"
+        case let .completed(message), let .failed(message):
+            message
+        }
+    }
+
+    var isWorking: Bool {
+        if case .running = self {
+            return true
+        }
+        return false
+    }
+}
+
+/// A visibly derived estimate: it is calculated only from the elapsed local
+/// run time and the number of jobs that have actually reached a terminal job
+/// state. It intentionally remains nil before there is enough evidence.
+struct BatchLiveMetrics: Equatable {
+    let finishedJobs: Int
+    let secondsPerJob: TimeInterval
+    let estimatedRemainingSeconds: TimeInterval?
+
+    init?(status: EngineBatchStatus, startedAt: Date, now: Date = .now) {
+        let finishedJobs = status.completed + status.failed
+        let elapsed = now.timeIntervalSince(startedAt)
+        guard finishedJobs > 0, elapsed > 0 else {
+            return nil
+        }
+
+        self.finishedJobs = finishedJobs
+        secondsPerJob = elapsed / Double(finishedJobs)
+        estimatedRemainingSeconds = status.remaining > 0
+            ? secondsPerJob * Double(status.remaining)
+            : nil
+    }
+
+    var throughputDescription: String {
+        let perMinute = 60 / secondsPerJob
+        return String(format: "%.1f finished image%@ / min", perMinute, finishedJobs == 1 ? "" : "s")
+    }
+
+    var etaDescription: String? {
+        guard let estimatedRemainingSeconds else { return nil }
+        return "Approx. " + Self.durationDescription(estimatedRemainingSeconds) + " remaining"
+    }
+
+    private static func durationDescription(_ interval: TimeInterval) -> String {
+        let seconds = max(1, Int(interval.rounded()))
+        if seconds < 60 {
+            return String(seconds) + "s"
+        }
+        return String(seconds / 60) + "m " + String(seconds % 60) + "s"
+    }
+}
