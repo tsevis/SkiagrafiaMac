@@ -290,3 +290,79 @@ struct BatchTemplateAdoptionTests {
         #expect(batch.appliedTemplateUnsupported.first?.setting == "confirmedChildren")
     }
 }
+
+struct RestoredBatchTests {
+    private func batchDirectory(jobOutputsExist: Bool) throws -> URL {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("restore-\(UUID().uuidString)", isDirectory: true)
+        let jobDirectory = directory.appendingPathComponent("jobs/image-0001", isDirectory: true)
+        try FileManager.default.createDirectory(at: jobDirectory, withIntermediateDirectories: true)
+        let svg = jobDirectory.appendingPathComponent("product.svg")
+        if jobOutputsExist {
+            try Data("<svg/>".utf8).write(to: svg)
+        }
+        let manifest = """
+        {"version":1,"batchID":"batch-1",
+         "inputDirectoryURL":"\(directory.appendingPathComponent("input").absoluteString)",
+         "outputDirectory":"\(directory.absoluteString)",
+         "confirmedLabels":["product"],"selectionRequest":"","knowledgePackURL":null,
+         "jobs":[{"id":"image-0001",
+           "sourceURL":"\(directory.appendingPathComponent("input/product.png").absoluteString)",
+           "status":"complete","message":"done","layerCount":2,
+           "outputs":{"outputDirectory":"\(jobDirectory.absoluteString)",
+                      "svgURL":"\(svg.absoluteString)","tiffURLs":[]},
+           "excludedLabels":null,"selectionPolicies":null}]}
+        """
+        try Data(manifest.utf8)
+            .write(to: directory.appendingPathComponent("native-batch-state.json"))
+        return directory
+    }
+
+    /// Catches: a job recorded as complete being presented as valid after its
+    /// outputs have gone. The whole point of re-reading a batch is that a
+    /// missing export is queued again rather than reported as finished.
+    @Test func aCompletedJobWithMissingOutputsIsQueuedAgain() throws {
+        let directory = try batchDirectory(jobOutputsExist: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let restored = try RestoredBatch(directory: directory)
+
+        #expect(restored.status.jobs.first?.status == .pending)
+        #expect(restored.status.jobs.first?.outputs == nil)
+        #expect(restored.completed == 0)
+    }
+
+    /// Catches: the same job being needlessly re-run when its outputs are
+    /// still there.
+    @Test func aCompletedJobWithItsOutputsIsKept() throws {
+        let directory = try batchDirectory(jobOutputsExist: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let restored = try RestoredBatch(directory: directory)
+
+        #expect(restored.status.jobs.first?.status == .complete)
+        #expect(restored.completed == 1)
+    }
+
+    /// Catches: a manifest describing some other directory being accepted,
+    /// which would let one batch's folder present another batch's results.
+    @Test func aManifestForAnotherDirectoryIsRefused() throws {
+        let real = try batchDirectory(jobOutputsExist: true)
+        let impostor = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("restore-impostor-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: impostor, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: real)
+            try? FileManager.default.removeItem(at: impostor)
+        }
+        // A real, decodable manifest -- but one that names the other folder.
+        try FileManager.default.copyItem(
+            at: real.appendingPathComponent("native-batch-state.json"),
+            to: impostor.appendingPathComponent("native-batch-state.json")
+        )
+
+        #expect(throws: BatchRestoreError.self) {
+            _ = try RestoredBatch(directory: impostor)
+        }
+    }
+}

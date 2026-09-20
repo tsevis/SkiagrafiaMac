@@ -236,128 +236,33 @@ final class BatchModel: ObservableObject {
         }
 
         do {
-            let stateURL = url.appendingPathComponent("native-batch-state.json")
-            let state = try JSONDecoder().decode(PersistedBatchState.self, from: Data(contentsOf: stateURL))
-            let outputDirectory = url.standardizedFileURL
-            guard state.version == 1,
-                  state.outputDirectory.standardizedFileURL == outputDirectory,
-                  state.inputDirectoryURL.isFileURL,
-                  !state.jobs.isEmpty,
-                  state.jobs.allSatisfy({ $0.sourceURL.isFileURL }),
-                  state.knowledgePackURL.map({ BatchOutputSafety.isAccessibleLocalFile($0, within: outputDirectory) }) ?? true else {
-                throw BatchRestoreError.invalidState
-            }
+            // Reading and validating the manifest is pure work; this method
+            // only applies what it produced.
+            let restored = try RestoredBatch(directory: url)
 
-            let labels = state.confirmedLabels
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-                .filter { !$0.isEmpty }
-                .reduce(into: [String]()) { labels, label in
-                    if !labels.contains(label) {
-                        labels.append(label)
-                    }
-                }
-            guard !labels.isEmpty else {
-                throw BatchRestoreError.invalidState
-            }
-
-            let exclusionsBySource = try state.jobs.reduce(into: [URL: Set<String>]()) { result, job in
-                let exclusions = Set(
-                    (job.excludedLabels ?? []).map {
-                        $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                    }.filter { !$0.isEmpty }
-                )
-                guard exclusions.isSubset(of: Set(labels)) else {
-                    throw BatchRestoreError.invalidState
-                }
-                if !exclusions.isEmpty {
-                    result[job.sourceURL.standardizedFileURL] = exclusions
-                }
-            }
-            let selectionPoliciesBySource = try state.jobs.reduce(into: [URL: [String: BatchInstanceSelection]]()) { result, job in
-                let sourceURL = job.sourceURL.standardizedFileURL
-                let exclusions = exclusionsBySource[sourceURL] ?? []
-                var policies: [String: BatchInstanceSelection] = [:]
-                for policy in job.selectionPolicies ?? [] {
-                    let label = policy.label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                    guard !label.isEmpty,
-                          labels.contains(label),
-                          !exclusions.contains(label),
-                          policies[label] == nil else {
-                        throw BatchRestoreError.invalidState
-                    }
-                    if policy.selection != .all {
-                        policies[label] = policy.selection
-                    }
-                }
-                if !policies.isEmpty {
-                    result[sourceURL] = policies
-                }
-            }
-
-            let jobs = state.jobs.map { job in
-                if job.status == .complete,
-                   !BatchOutputSafety.hasAccessibleRecordedOutputs(job.outputs, within: outputDirectory) {
-                    return EngineBatchJob(
-                        id: job.id,
-                        sourceURL: job.sourceURL,
-                        status: .pending,
-                        message: "Recorded local outputs are unavailable; ready to validate and process again",
-                        layerCount: 0,
-                        outputs: nil
-                    )
-                }
-                if job.status == .running {
-                    return EngineBatchJob(
-                        id: job.id,
-                        sourceURL: job.sourceURL,
-                        status: .pending,
-                        message: "Interrupted before completion; ready to resume",
-                        layerCount: 0,
-                        outputs: nil
-                    )
-                }
-                return EngineBatchJob(
-                    id: job.id,
-                    sourceURL: job.sourceURL,
-                    status: job.status,
-                    message: job.message,
-                    layerCount: job.layerCount,
-                    outputs: job.outputs
-                )
-            }
-            let completed = jobs.filter { $0.status == .complete }.count
-            let failed = jobs.filter { $0.status == .failed }.count
-            let skipped = jobs.filter { $0.status == .skipped }.count
-            let status = EngineBatchStatus(
-                batchID: state.batchID,
-                outputDirectory: outputDirectory,
-                total: jobs.count,
-                completed: completed,
-                failed: failed,
-                remaining: jobs.count - completed - failed - skipped,
-                jobs: jobs
-            )
-
-            inputDirectoryURL = state.inputDirectoryURL.standardizedFileURL
+            inputDirectoryURL = restored.inputDirectoryURL
             restoredBatchFolderAccess = access
             saveRestoredBatchAuthorizationIfNeeded(url, shouldSave: saveAuthorization)
-            imageURLs = jobs.map(\.sourceURL)
-            selectedSourceURLs = Set(imageURLs)
-            excludedLabelsBySource = exclusionsBySource
-            self.selectionPoliciesBySource = selectionPoliciesBySource
-            knowledgePackURL = state.knowledgePackURL?.standardizedFileURL
-            confirmedLabels = labels
-            selectionRequest = state.selectionRequest ?? ""
+            imageURLs = restored.imageURLs
+            selectedSourceURLs = Set(restored.imageURLs)
+            excludedLabelsBySource = restored.exclusionsBySource
+            selectionPoliciesBySource = restored.selectionPoliciesBySource
+            knowledgePackURL = restored.knowledgePackURL
+            confirmedLabels = restored.confirmedLabels
+            selectionRequest = restored.selectionRequest
             labelDraft = ""
-            outputDirectoryURL = outputDirectory
-            batchStatus = status
+            outputDirectoryURL = restored.outputDirectory
+            batchStatus = restored.status
             liveMetrics = nil
             runStartedAt = nil
-            if status.remaining > 0 {
+            if restored.status.remaining > 0 {
                 phase = .cancelled
             } else {
                 phase = .completed(
-                    message: "Loaded local batch: \(completed) complete, \(failed) failed, \(skipped) skipped"
+                    message: """
+                    Loaded local batch: \(restored.completed) complete, \
+                    \(restored.failed) failed, \(restored.skipped) skipped
+                    """
                 )
             }
         } catch {

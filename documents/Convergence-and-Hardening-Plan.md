@@ -478,24 +478,35 @@ edit.
 This is a protocol and lifecycle question rather than a feature to add, and it
 is the one item here that should not be attempted without deciding that first.
 
-## A standing note on BatchModel's size
+## BatchModel's size, and the split that was not available
 
-`BatchModel.swift` has grown past the 800-line ceiling again, to 836, as
-Phases 5 and 6 added real settings to it. Everything that could be moved
-without cost has been: the decoded persisted-state value types, the pure URL
-containment checks, the Domain Guide lookup and the recent-folder store all
-live in their own files. What is left is methods that assign to `@Published
-private(set)` properties, and `private(set)` in Swift is scoped to the file, so
-moving any of them means widening fifteen setters and letting every view in the
-module write the model's state.
+`BatchModel.swift` passed the 800-line ceiling as Phases 5 and 6 added real
+settings. An earlier note here proposed the fix: split the class into two
+`@MainActor` models, one for folder authorization and batch restoration and one
+for run configuration, on the claim that they "share no state a second model
+could not own outright".
 
-That trade was refused once already and is refused again. The honest fix is not
-a file move but a design change: this class holds two responsibilities — folder
-authorization and batch restoration on one side, run configuration on the
-other — and they share no state that a second `@MainActor` model could not own
-outright. Splitting it into two models would put both files well under the
-ceiling with their encapsulation intact. That is a real piece of work with real
-risk, and it is recorded here rather than done quietly at the end of a feature.
+**That claim was wrong, and checking it is what showed why.** Mapping every
+method to the properties it assigns leaves two that genuinely write both
+groups, and one of them is not incidental: `restoreBatch` reads a batch
+directory back, and restoring a batch means restoring the input selection, the
+confirmed labels, the per-image triage, the run status and the phase together.
+There is no seam there. `loadFolder` is the same shape in miniature — choosing
+a new folder clears the previous run.
+
+What was available instead is the seam inside the method rather than between
+the models. `restoreBatch` was 137 lines, of which about 110 were pure work:
+decode the manifest, check it describes this directory, normalise the labels,
+validate the exclusions and selection policies against them, and return a job
+to pending when its recorded outputs have gone. None of that touches the
+model. It now lives in `RestoredBatch`, a value type with a throwing
+initialiser, and the method is the assignments it always was.
+
+`BatchModel.swift` is 741 lines with every `private(set)` intact, and the
+validation can now be tested directly rather than through the model, which is
+how a test for the containment rule was found to be passing for the wrong
+reason: it threw because the folder held no manifest at all, not because the
+manifest named another directory.
 
 ## Test policy for this work
 
