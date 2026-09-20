@@ -7,6 +7,10 @@ final class JSONLinesEngineClient: @unchecked Sendable, EngineClient {
     /// terminal event before the client terminates it.
     static let defaultCancellationGrace: TimeInterval = 5
 
+    /// Diagnostics are advisory, so a grandchild still holding the write end
+    /// of the pipe is never allowed to gate an otherwise finished run.
+    private static let diagnosticsDrainLimit: TimeInterval = 1
+
     private let helperURL: URL
     private let environment: [String: String]
     private let cancellationGrace: TimeInterval
@@ -56,11 +60,18 @@ final class JSONLinesEngineClient: @unchecked Sendable, EngineClient {
 
     private func stream(for request: EngineWireRequest) -> AsyncThrowingStream<EngineEvent, Error> {
         AsyncThrowingStream { continuation in
-            let session = EngineProcessSession(requestID: request.id)
+            let session = EngineProcessSession(
+                requestID: request.id,
+                cancellationGrace: cancellationGrace
+            )
             register(session, for: request.id)
 
-            let task = Task.detached(priority: .userInitiated) { [helperURL, environment] in
-                defer { self.unregister(request.id) }
+            // A dedicated thread rather than a detached Task: the run loop is
+            // entirely blocking and never suspends, so leaving it on the
+            // cooperative pool would hold one of its threads for the length of
+            // an ML run and give task cancellation nothing to observe.
+            let thread = Thread { [weak self, helperURL, environment] in
+                defer { self?.unregister(request.id) }
                 do {
                     try Self.run(
                         helperURL: helperURL,
@@ -74,12 +85,16 @@ final class JSONLinesEngineClient: @unchecked Sendable, EngineClient {
                     continuation.finish(throwing: error)
                 }
             }
+            thread.name = "SkiagrafiaMac.engine.\(request.id.uuidString)"
+            thread.qualityOfService = .userInitiated
+            thread.start()
 
+            // Cancelling the stream asks the helper to stop; the session
+            // terminates it if that request goes unanswered.
             continuation.onTermination = { [weak self] termination in
                 if case .cancelled = termination {
                     self?.cancel(request.id)
                 }
-                task.cancel()
             }
         }
     }
@@ -121,6 +136,22 @@ final class JSONLinesEngineClient: @unchecked Sendable, EngineClient {
         process.standardError = diagnostics
 
         try process.run()
+        defer {
+            if process.isRunning { process.terminate() }
+            process.waitUntilExit()
+        }
+
+        // The diagnostic channel is drained on its own thread. Reading it only
+        // after waitUntilExit deadlocks: the helper blocks writing once the
+        // ~64 KB pipe buffer fills, and this thread blocks reading a stdout
+        // that can no longer be produced.
+        let diagnosticsBuffer = DiagnosticsBuffer()
+        let diagnosticsDrained = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .utility).async {
+            diagnosticsBuffer.store(diagnostics.fileHandleForReading.readDataToEndOfFile())
+            diagnosticsDrained.signal()
+        }
+
         session.start(process: process, input: input.fileHandleForWriting)
         try session.write(request)
 
@@ -159,8 +190,16 @@ final class JSONLinesEngineClient: @unchecked Sendable, EngineClient {
         }
 
         process.waitUntilExit()
-        let diagnosticData = diagnostics.fileHandleForReading.readDataToEndOfFile()
+        _ = diagnosticsDrained.wait(timeout: .now() + diagnosticsDrainLimit)
+        let diagnosticData = diagnosticsBuffer.value
+        let wasTerminatedAfterCancellation = session.didTerminate
         session.finish()
+
+        if wasTerminatedAfterCancellation {
+            throw EngineClientError.processFailed(
+                "The local engine helper did not stop when it was cancelled and was terminated."
+            )
+        }
 
         guard process.terminationStatus == 0 else {
             let diagnostic = String(decoding: diagnosticData, as: UTF8.self)
@@ -179,15 +218,43 @@ final class JSONLinesEngineClient: @unchecked Sendable, EngineClient {
     }
 }
 
+/// Accumulates the helper's diagnostic output away from the protocol stream.
+private final class DiagnosticsBuffer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data()
+
+    func store(_ value: Data) {
+        lock.lock()
+        data = value
+        lock.unlock()
+    }
+
+    var value: Data {
+        lock.lock()
+        defer { lock.unlock() }
+        return data
+    }
+}
+
 private final class EngineProcessSession: @unchecked Sendable {
     private let requestID: UUID
+    private let cancellationGrace: TimeInterval
     private let lock = NSLock()
     private var process: Process?
     private var input: FileHandle?
     private var cancellationSent = false
+    private var terminated = false
 
-    init(requestID: UUID) {
+    init(requestID: UUID, cancellationGrace: TimeInterval) {
         self.requestID = requestID
+        self.cancellationGrace = cancellationGrace
+    }
+
+    /// True once this session had to stop an unresponsive helper itself.
+    var didTerminate: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return terminated
     }
 
     func start(process: Process, input: FileHandle) {
@@ -210,13 +277,39 @@ private final class EngineProcessSession: @unchecked Sendable {
 
     func sendCancellation() {
         lock.lock()
-        defer { lock.unlock() }
-        guard !cancellationSent, let input else { return }
+        guard !cancellationSent, let input else {
+            lock.unlock()
+            return
+        }
         cancellationSent = true
         let request = EngineWireRequest(method: .cancel, params: CancelRequest(requestID: requestID))
-        guard let data = try? JSONEncoder().encode(request) else { return }
-        input.write(data)
-        input.write(Data([0x0A]))
+        // An unencodable cancel request must still escalate below, so a
+        // failure here is not a reason to leave the helper running.
+        if let data = try? JSONEncoder().encode(request) {
+            input.write(data)
+            input.write(Data([0x0A]))
+        }
+        lock.unlock()
+
+        // Cancellation stays cooperative, as the protocol specifies, but it is
+        // no longer unbounded: a helper that cannot reach its own cancel point
+        // is stopped rather than left holding the pipe open.
+        DispatchQueue.global(qos: .userInitiated)
+            .asyncAfter(deadline: .now() + cancellationGrace) { [weak self] in
+                self?.terminate()
+            }
+    }
+
+    /// Stops an unresponsive helper. Doing nothing once the run has finished
+    /// keeps a late escalation from reaching an unrelated process.
+    func terminate() {
+        lock.lock()
+        let running = process
+        process = nil
+        if running != nil { terminated = true }
+        lock.unlock()
+        guard let running, running.isRunning else { return }
+        running.terminate()
     }
 
     func closeInput() {
