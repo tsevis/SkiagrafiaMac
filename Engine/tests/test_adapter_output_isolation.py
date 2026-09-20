@@ -156,6 +156,8 @@ class AdapterOutputIsolationTests(unittest.TestCase):
             working_directory=Path(tempfile.gettempdir()) / "skiagrafia-mlx-bridge-test",
             cache_owner=cache_owner,
             confidence=0.2,
+            core_directory=Path.cwd(),
+            localization_confidence=0.65,
         )
         image = self.adapter.np.zeros((100, 200, 3), dtype=self.adapter.np.uint8)
         prompt_matched_mask = self.adapter.np.zeros((100, 200), dtype=self.adapter.np.uint8)
@@ -253,7 +255,7 @@ class AdapterOutputIsolationTests(unittest.TestCase):
             root = Path(temporary)
             input_path = root / "input.png"
             Image.new("RGB", (3, 2), "white").save(input_path)
-            worker = worker_module.Worker(root)
+            worker = worker_module.Worker(root, root)
             processor = FakeProcessor()
             worker.processor = processor
             worker.mx = FakeMX()

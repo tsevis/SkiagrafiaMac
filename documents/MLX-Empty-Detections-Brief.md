@@ -1,6 +1,72 @@
-# Brief: MLX SAM 3 returns no detections for 38% of a real corpus
+# MLX SAM 3 returned no detections for 38% of a real corpus — resolved
 
-## The task
+**Status: solved.** The batch that produced 89 zero-layer results now returns
+231 of 231 with no empty results, and the adapter gained no fallback. What
+follows is the resolution first, then the original brief kept as the record of
+what was measured before it was understood.
+
+## The answer
+
+SAM 3 scores a text prompt with two heads: a probability per object query, and
+**one presence scalar for the whole image** saying whether the phrase describes
+anything in it. The bundled processor multiplies them and thresholds the
+product, so a low presence value discards every query at once — including
+correct ones.
+
+Measured across the 231-image corpus for the label `computer`: the best query
+probability was 0.478–0.949 on the 89 failing images against 0.631–0.989 on the
+142 that worked, which is the same range. Presence was 0.0015–0.1034 against
+0.022–0.970. Rendering the best query's mask on a failing image shows accurate
+segmentation sitting behind the veto.
+
+The proof that the gate is global rather than per-detection: pasting
+`g4cube.png` beside `128k.png` on one canvas lifts presence from 0.0026 to
+0.9363, and the query over the *unchanged* cube pixels then scores 0.472
+instead of 0.0021.
+
+**The fix** keeps presence as the primary gate. Only when it rejects an entire
+image for an operator-confirmed label does a bounded rescue keep the single
+best-localised query, above a new `sam3_localization_confidence` preference
+(0.65, below the weakest genuine subject measured at 0.702). A label the model
+suggested rather than one the operator confirmed sets `requirePresence` and
+keeps the strict rule — without that, this corpus accepts "printer" on
+`g4cube` at 0.901 and "mouse" on `imac_dal` at 0.946. It lives in new core
+modules `models/sam3_scoring.py` and `models/sam3_grounding.py`; the vendored
+`mlx_sam3` tree is untouched because `mozaix` shares it.
+
+No MLX version involvement, so the `mlx==0.31.2` pin is untouched.
+
+## Where this brief was wrong
+
+**It pointed at the wrong file.** The brief sent the reader to
+`models/mlx_sam3.py` in the core. `Engine/mlx_sam3_worker.py` does not use it:
+the worker had its own MLX path, so fixing the core alone would have changed
+nothing in the batch. The worker now takes `--core-directory` and imports
+`models.sam3_grounding`, so both front ends score identically, and
+`PROTOCOL.md` records that as the one piece of the core's MLX route the
+adapter deliberately shares.
+
+**It treated 89 empty results as 89 failures.** 42 of them are iPods, iPhones,
+an Apple TV and Shuffles — not computers, under a blanket confirmed label.
+Seven fall below 0.65 on `computer` alone, `iphone_hand.png` weakest at 0.478.
+GroundingDINO also calls those "computer" (`iphone_hand` 0.404, `ipod` 0.461,
+`apple_tv` 0.454), so the new behaviour is not more permissive than the
+fallback it replaces. The corpus was never 231 computers.
+
+## Also ruled out, with measurements
+
+4× upscaling, white-padding to 35–70% object scale, and grey, noise or blurred
+backgrounds in place of the white cutout all left the result unchanged. The
+head is not dead: "banana" scores 0.002–0.005 everywhere, so it does
+discriminate. Prompt phrasing does not rescue it either — nine phrasings peak
+at 0.062 on `g4cube`, although "computer tower" does rescue `g5` at 0.819, so
+a synonym table would fix some images and not that one.
+
+---
+
+# The original brief, kept as the record
+
+## The task as it was stated
 
 Find out **why MLX SAM 3 finds nothing** in a large share of real product
 photographs, and fix it so the native app does not need a fallback to produce
