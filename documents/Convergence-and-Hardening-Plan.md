@@ -254,15 +254,20 @@ right shape: `BatchConfig` already carries `labels_by_image` and
 `selections_by_image`, which map onto the protocol's triage decisions and
 selection policies, and it brings `max_workers` with it.
 
-**Blocked, on a condition outside this repository.** On `main`,
-`core/state_manager.py` imports `sqlitedict`, which stores records as pickles.
-The adapter's own `native-batch-state.json` is plain JSON. Porting onto
-`BatchRunner` as `main` stands today would replace a JSON state store with a
-pickle-based one — a security regression, not a convergence.
+**Unblocked as of 2026-09-20.** This was blocked because `main`'s
+`core/state_manager.py` imported `sqlitedict`, which stores records as pickles,
+so porting onto `BatchRunner` would have replaced the adapter's plain JSON
+state with a pickle-based store — a security regression rather than a
+convergence.
 
-The fix already exists on the sibling checkout's unmerged branch
-`chore/health-and-safety-pass` as `fix: store batch state as JSON in SQLite
-instead of pickles`. This phase resumes once that reaches `main`.
+That is fixed. `chore/health-and-safety-pass` reached `main` through its pull
+request, `state_manager` now stores JSON and says so in its own docstring, and
+`sqlitedict` is gone from the project's dependencies. `BatchRunner` still has
+the shape this phase assumed: a `ProcessPoolExecutor` coordinator over a
+`StateManager`, with `BatchConfig` carrying 42 fields including
+`labels_by_image` and `selections_by_image`.
+
+This phase can now proceed.
 
 ### 4.4 Structural split
 
@@ -381,6 +386,12 @@ right thing to do, with explicit per-download consent and a clear statement of
 what is being fetched from where — but it is a decision about what this app
 promises, not a gap to close quietly. It stays unbuilt until that decision is
 made deliberately.
+
+The core has since added `feat: verify a registry SHA-256 before a download is
+installed`, which answers the integrity half of that question: a fetched file
+is checked against a known digest before it is used. It does not answer the
+question this app faces, which is whether its helper reaches the network at
+all.
 
 ### 6.5 Layer editing — blocked by the process-per-operation design
 
