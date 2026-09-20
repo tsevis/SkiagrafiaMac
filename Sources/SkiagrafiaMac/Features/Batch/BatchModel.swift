@@ -35,8 +35,6 @@ final class BatchModel: ObservableObject {
     private var activeRequestID: UUID?
     private var setupStatusRequestID: UUID?
     private var runStartedAt: Date?
-    private static let recentBatchDefaultsKey = "recentBatchOutputDirectories"
-    private static let maximumRecentBatches = 8
 
     init(
         engineProvider: @escaping @Sendable () -> any EngineClient,
@@ -46,7 +44,7 @@ final class BatchModel: ObservableObject {
         self.engineProvider = engineProvider
         self.folderAuthorizations = folderAuthorizations
         self.setupStatusDeadline = setupStatusDeadline
-        recentBatchOutputURLs = Self.loadRecentBatchURLs()
+        recentBatchOutputURLs = BatchRecentHistoryStore.load()
         hasRestorableAuthorizedBatch = folderAuthorizations.hasAuthorization(for: .lastRestoredBatchFolder)
     }
 
@@ -612,10 +610,7 @@ final class BatchModel: ObservableObject {
 
     func forgetRecentBatch(_ outputDirectory: URL) {
         recentBatchOutputURLs.removeAll { $0.standardizedFileURL == outputDirectory.standardizedFileURL }
-        UserDefaults.standard.set(
-            recentBatchOutputURLs.map(\.absoluteString),
-            forKey: Self.recentBatchDefaultsKey
-        )
+        BatchRecentHistoryStore.save(recentBatchOutputURLs)
     }
 
     private func saveInputAuthorizationIfNeeded(_ url: URL, shouldSave: Bool) {
@@ -775,27 +770,12 @@ final class BatchModel: ObservableObject {
         let standardURL = outputDirectory.standardizedFileURL
         recentBatchOutputURLs.removeAll { $0.standardizedFileURL == standardURL }
         recentBatchOutputURLs.insert(standardURL, at: 0)
-        recentBatchOutputURLs = Array(recentBatchOutputURLs.prefix(Self.maximumRecentBatches))
-        UserDefaults.standard.set(
-            recentBatchOutputURLs.map(\.absoluteString),
-            forKey: Self.recentBatchDefaultsKey
+        recentBatchOutputURLs = Array(
+            recentBatchOutputURLs.prefix(BatchRecentHistoryStore.maximumEntries)
         )
+        BatchRecentHistoryStore.save(recentBatchOutputURLs)
     }
 
-    private static func loadRecentBatchURLs() -> [URL] {
-        let rawURLs = UserDefaults.standard.stringArray(forKey: recentBatchDefaultsKey) ?? []
-        var seen: Set<URL> = []
-        return rawURLs.compactMap(URL.init(string:)).compactMap { url in
-            let standardURL = url.standardizedFileURL
-            guard standardURL.isFileURL,
-                  FileManager.default.fileExists(atPath: standardURL.path),
-                  !seen.contains(standardURL) else {
-                return nil
-            }
-            seen.insert(standardURL)
-            return standardURL
-        }
-    }
 
     private func makeOutputDirectory() throws -> URL {
         let applicationSupport = try FileManager.default.url(
