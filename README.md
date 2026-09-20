@@ -26,7 +26,12 @@ distribution build.
 
 The current Single Image slice provides image import and drag-and-drop, a live
 semantic scan/review step, confirmed-label processing, actual local mask
-overlays, layer previews, manual SAM box prompts, and export status. A development-only headless
+overlays, layer previews, manual SAM box prompts, and export status. When the
+imported image sits beside the conventional local `skiagrafia_guide.toml`, the
+workspace adopts that Domain Guide for both scanning and processing and says so
+on screen, because a guide changes what the pipeline proposes and produces.
+Scan candidates now carry the child parts the local core identified, and a run
+can choose whether to produce SVG, TIFF, or both. A development-only headless
 adapter calls the existing local Python pipeline and writes its generated SVG,
 TIFF, and transparent PNG mask previews to a per-run local Application Support
 export directory. Before invoking the legacy pipeline it copies the selected
@@ -87,8 +92,8 @@ swift run SkiagrafiaMac
 
 The development adapter reads the sibling local `skiagrafia` checkout, or the
 path given by `SKIAGRAFIA_LEGACY_SOURCE`. Its bundled launcher searches upward
-from the development `.app` for that sibling checkout and invokes the existing
-locked environment with `uv --offline --no-sync`; it does not install Python,
+from the development `.app` for that sibling checkout and executes that
+checkout's existing `.venv/bin/python` directly; it does not install Python,
 sync packages, perform source-control, or access a network on its own.
 
 The app retains security-scoped bookmarks for the last batch input folder and
