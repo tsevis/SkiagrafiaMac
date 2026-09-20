@@ -128,6 +128,18 @@ private struct ControlsSidebar: View {
                 Text("Optional human intent guides the local semantic scan. Review and confirm labels before processing; it never creates a mask on its own.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                if let guideURL = workspace.knowledgePackURL {
+                    // A Domain Guide changes what the pipeline proposes and
+                    // produces, so its use is never left implicit.
+                    Label(
+                        "Using the Domain Guide in \(guideURL.deletingLastPathComponent().lastPathComponent)",
+                        systemImage: "book.closed"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .help(guideURL.path)
+                }
             }
 
             Section("Confirmed labels") {

@@ -53,10 +53,17 @@ not masks or implied confirmed labels.
   "params": {
     "sourceURL": "file:///path/to/image.png",
     "confirmedLabels": ["monitor"],
-    "selectionRequest": "Only the leftmost monitor; exclude captions."
+    "selectionRequest": "Only the leftmost monitor; exclude captions.",
+    "knowledgePackURL": "file:///path/to/skiagrafia_guide.toml"
   }
 }
 ```
+
+`knowledgePackURL` is optional. It must be the conventional
+`skiagrafia_guide.toml` sitting in the same directory as `sourceURL`; the
+helper validates both before any local ML work. It supplies canonical names,
+aliases, and known parts to the local interrogator. It is a vocabulary, not a
+confirmation: the native review step remains authoritative.
 
 `selectionRequest` is optional bounded human semantic intent. It may guide the
 local interrogator's suggestions, but it is not a confirmed label, a geometry
@@ -92,10 +99,14 @@ annotation or a fabricated mask.
         "boundingBox": {"x": 0.1, "y": 0.2, "width": 0.5, "height": 0.4}
       }
     ],
+    "knowledgePackURL": "file:///path/to/skiagrafia_guide.toml",
     "outputDirectory": "file:///path/to/Skiagrafia/Exports/image-A6BA95F5"
   }
 }
 ```
+
+`knowledgePackURL` follows the same rule as in `scan` and is passed to the
+existing local orchestrator, which the batch path has always done.
 
 ### `batchStart`
 
@@ -255,9 +266,15 @@ their origin at the top-left of the source image.
   "id": "monitor",
   "label": "monitor",
   "confidence": 0.82,
-  "boundingBox": null
+  "boundingBox": null,
+  "children": ["screen", "stand"]
 }
 ```
+
+`children` lists the parts the local core identified as belonging to that
+candidate. Like the candidate itself they are review suggestions, never
+confirmed labels or masks. The field is additive in protocol v1 and defaults
+to an empty list.
 
 `layers` is emitted for real completed processing results:
 
@@ -287,9 +304,15 @@ Processing completion also carries typed output metadata:
 {
   "outputDirectory": "file:///path/to/Skiagrafia/Exports/image-A6BA95F5",
   "svgURL": "file:///path/to/image.svg",
-  "tiffURLs": ["file:///path/to/image_layer-001-monitor.tiff"]
+  "tiffURLs": ["file:///path/to/image_layer-001-monitor.tiff"],
+  "allObjectsTIFFURL": "file:///path/to/image_all-objects.tiff"
 }
 ```
+
+`allObjectsTIFFURL` names the whole-subject composite the pipeline writes. It
+is also present in `tiffURLs`; naming it separately is what lets the app tell
+it apart from a per-layer export instead of inferring it from a filename. It
+is additive in protocol v1 and may be absent.
 
 ### `batchStatus` payload
 

@@ -11,12 +11,19 @@ import tempfile
 
 from .batch_outputs import _batch_outputs_are_valid
 from .batch_triage import _batch_job_triage, _batch_triage_decisions
-from .validation import _confirmed_labels, _file_url, _is_within, _output_directory, _path_from_file_url, _selection_request
+from .validation import (
+    _DOMAIN_GUIDE_FILENAME,
+    _confirmed_labels,
+    _file_url,
+    _is_within,
+    _output_directory,
+    _path_from_file_url,
+    _selection_request,
+)
 
 
 _BATCH_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
 _BATCH_STATE_FILENAME = "native-batch-state.json"
-_DOMAIN_GUIDE_FILENAME = "skiagrafia_guide.toml"
 
 
 def _batch_source_paths(params: dict[str, Any]) -> tuple[Path, list[Path]]:

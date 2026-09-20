@@ -5,6 +5,9 @@ import Foundation
 @MainActor
 final class WorkspaceModel: ObservableObject {
     @Published private(set) var importedImage: ImportedImage?
+    /// The conventional Domain Guide found beside the imported image, if any.
+    /// Shown to the user, because a guide changes what the pipeline produces.
+    @Published private(set) var knowledgePackURL: URL?
     @Published private(set) var candidates: [DetectionCandidate] = []
     @Published private(set) var processedLayers: [EngineLayer] = []
     @Published private(set) var outputs: EngineOutputMetadata?
@@ -152,6 +155,9 @@ final class WorkspaceModel: ObservableObject {
         } ?? image.size
 
         importedImage = ImportedImage(url: url, image: image, pixelSize: size)
+        knowledgePackURL = DomainGuideDiscovery.discoveredKnowledgePack(
+            in: url.deletingLastPathComponent()
+        )
         candidates = []
         confirmedLabels = []
         selectionRequest = ""
@@ -250,7 +256,8 @@ final class WorkspaceModel: ObservableObject {
         let request = ScanRequest(
             sourceURL: image.url,
             confirmedLabels: confirmedLabels,
-            selectionRequest: selectionRequest
+            selectionRequest: selectionRequest,
+            knowledgePackURL: knowledgePackURL
         )
 
         Task { [engine] in
@@ -291,6 +298,7 @@ final class WorkspaceModel: ObservableObject {
                 confirmedLabels: confirmedLabels,
                 selectionRequest: selectionRequest,
                 manualDetections: manualDetections,
+                knowledgePackURL: knowledgePackURL,
                 outputDirectory: outputDirectory
             )
             Task { [engine] in

@@ -10,15 +10,20 @@ struct ScanRequest: Codable, Equatable, Sendable {
     /// Optional human wording that guides local semantic interrogation. It is
     /// never a confirmation, mask, or permission to fabricate a detection.
     let selectionRequest: String
+    /// The reviewed folder's conventional Domain Guide, when the user's image
+    /// sits beside one. The engine validates it before any local ML work.
+    let knowledgePackURL: URL?
 
     init(
         sourceURL: URL,
         confirmedLabels: [String],
-        selectionRequest: String = ""
+        selectionRequest: String = "",
+        knowledgePackURL: URL? = nil
     ) {
         self.sourceURL = sourceURL
         self.confirmedLabels = confirmedLabels
         self.selectionRequest = selectionRequest
+        self.knowledgePackURL = knowledgePackURL
     }
 }
 
@@ -34,6 +39,8 @@ struct ProcessRequest: Codable, Equatable, Sendable {
     /// `confirmedLabels`; the engine rejects invalid rectangles instead of
     /// guessing a box from the canvas.
     let manualDetections: [ManualDetection]
+    /// The same local Domain Guide convention the scan step may have used.
+    let knowledgePackURL: URL?
     let outputDirectory: URL
 
     init(
@@ -41,12 +48,14 @@ struct ProcessRequest: Codable, Equatable, Sendable {
         confirmedLabels: [String],
         selectionRequest: String = "",
         manualDetections: [ManualDetection] = [],
+        knowledgePackURL: URL? = nil,
         outputDirectory: URL
     ) {
         self.sourceURL = sourceURL
         self.confirmedLabels = confirmedLabels
         self.selectionRequest = selectionRequest
         self.manualDetections = manualDetections
+        self.knowledgePackURL = knowledgePackURL
         self.outputDirectory = outputDirectory
     }
 }

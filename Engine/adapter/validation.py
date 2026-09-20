@@ -203,3 +203,28 @@ def _is_within(path: Path, directory: Path) -> bool:
     except (OSError, ValueError):
         return False
     return True
+
+
+_DOMAIN_GUIDE_FILENAME = "skiagrafia_guide.toml"
+
+
+def _source_knowledge_pack(params: dict[str, Any], source_path: Path) -> Path | None:
+    """Validate an optional Domain Guide offered for one local image.
+
+    The batch path snapshots the guide found in a reviewed folder. A single
+    image has no reviewed folder, so the only defensible boundary is the
+    image's own directory together with the conventional filename.
+    """
+    raw_url = params.get("knowledgePackURL")
+    if raw_url is None:
+        return None
+    if not isinstance(raw_url, str):
+        raise ValueError("knowledgePackURL must be a local file URL")
+    path = _path_from_file_url(raw_url, field="knowledgePackURL")
+    if path.name != _DOMAIN_GUIDE_FILENAME:
+        raise ValueError(f"knowledgePackURL must be the conventional {_DOMAIN_GUIDE_FILENAME}")
+    if not path.is_file():
+        raise ValueError("knowledgePackURL must be a readable local file")
+    if path.parent.resolve() != source_path.parent.resolve():
+        raise ValueError("knowledgePackURL must sit beside sourceURL")
+    return path

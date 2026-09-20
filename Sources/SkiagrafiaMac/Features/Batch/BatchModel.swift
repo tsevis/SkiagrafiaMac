@@ -185,7 +185,7 @@ final class BatchModel: ObservableObject {
                 selectedSourceURLs = []
                 excludedLabelsBySource = [:]
                 selectionPoliciesBySource = [:]
-                knowledgePackURL = BatchGuideDiscovery.discoveredKnowledgePack(in: url)
+                knowledgePackURL = DomainGuideDiscovery.discoveredKnowledgePack(in: url)
                 confirmedLabels = []
                 selectionRequest = ""
                 batchStatus = nil
@@ -203,7 +203,7 @@ final class BatchModel: ObservableObject {
             selectedSourceURLs = Set(discovered)
             excludedLabelsBySource = [:]
             selectionPoliciesBySource = [:]
-            knowledgePackURL = BatchGuideDiscovery.discoveredKnowledgePack(in: url)
+            knowledgePackURL = DomainGuideDiscovery.discoveredKnowledgePack(in: url)
             confirmedLabels = []
             selectionRequest = ""
             batchStatus = nil

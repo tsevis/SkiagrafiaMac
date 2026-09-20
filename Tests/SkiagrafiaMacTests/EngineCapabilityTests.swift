@@ -1,0 +1,120 @@
+import Foundation
+import Testing
+@testable import SkiagrafiaMac
+
+/// Cover the protocol fields that carry information the local core already
+/// produces but the app used to discard.
+struct EngineCapabilityTests {
+
+    /// Catches: a candidate payload without `children` failing to decode.
+    /// The field is additive in protocol v1, so a helper that predates it must
+    /// still be readable rather than failing the whole scan.
+    @Test func aCandidateWithoutChildrenStillDecodes() throws {
+        let line = """
+        {"version":"1","id":"6E4B0F1A-0000-1111-2222-333344445555","kind":"candidates",
+         "message":"scan","candidates":[{"id":"monitor","label":"monitor",
+         "confidence":0.8,"boundingBox":null}]}
+        """
+        let event = try JSONDecoder().decode(EngineEvent.self, from: Data(line.utf8))
+        #expect(event.candidates.first?.children == [])
+    }
+
+    /// Catches: child parts being dropped on the way through the protocol.
+    /// `discover_parts` is on by default in the core, so a scan identifies the
+    /// parts of a parent; without this the native review step never sees them.
+    @Test func aCandidateCarriesTheChildPartsTheCoreFound() throws {
+        let line = """
+        {"version":"1","id":"6E4B0F1A-0000-1111-2222-333344445555","kind":"candidates",
+         "message":"scan","candidates":[{"id":"monitor","label":"monitor",
+         "confidence":0.8,"boundingBox":null,"children":["screen","stand"]}]}
+        """
+        let event = try JSONDecoder().decode(EngineEvent.self, from: Data(line.utf8))
+        #expect(event.candidates.first?.children == ["screen", "stand"])
+    }
+
+    /// Catches: the all-objects composite arriving indistinguishable from a
+    /// per-layer export. It already travels inside `tiffURLs`; naming it is
+    /// what lets the app treat the whole-subject sidecar as what it is.
+    @Test func completionNamesTheAllObjectsComposite() throws {
+        let line = """
+        {"version":"1","id":"6E4B0F1A-0000-1111-2222-333344445555","kind":"completed",
+         "message":"done","outputs":{"outputDirectory":"file:///tmp/run",
+         "svgURL":"file:///tmp/run/image.svg",
+         "tiffURLs":["file:///tmp/run/image_layer-001.tiff","file:///tmp/run/image_all-objects.tiff"],
+         "allObjectsTIFFURL":"file:///tmp/run/image_all-objects.tiff"}}
+        """
+        let event = try JSONDecoder().decode(EngineEvent.self, from: Data(line.utf8))
+        #expect(event.outputs?.allObjectsTIFFURL?.lastPathComponent == "image_all-objects.tiff")
+        #expect(event.outputs?.tiffURLs.count == 2)
+    }
+
+    /// Catches: a Domain Guide chosen beside the image never reaching the
+    /// engine. The batch path has always honoured one; the single-image path
+    /// had no way to send it at all.
+    @Test func scanAndProcessCanCarryADomainGuide() throws {
+        let guideURL = URL(fileURLWithPath: "/tmp/shoot/skiagrafia_guide.toml")
+        let scan = ScanRequest(
+            sourceURL: URL(fileURLWithPath: "/tmp/shoot/product.png"),
+            confirmedLabels: ["product"],
+            knowledgePackURL: guideURL
+        )
+        let process = ProcessRequest(
+            sourceURL: URL(fileURLWithPath: "/tmp/shoot/product.png"),
+            confirmedLabels: ["product"],
+            knowledgePackURL: guideURL,
+            outputDirectory: URL(fileURLWithPath: "/tmp/run")
+        )
+        #expect(scan.knowledgePackURL == guideURL)
+        #expect(process.knowledgePackURL == guideURL)
+    }
+}
+
+import AppKit
+
+@MainActor
+struct DomainGuideAdoptionTests {
+
+    private func imageFolder(withGuide: Bool) throws -> URL {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("guide-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let representation = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        )
+        let png = try #require(representation?.representation(using: .png, properties: [:]))
+        try png.write(to: directory.appendingPathComponent("product.png"))
+        if withGuide {
+            try "[domain]\nname = 'Test'\n".write(
+                to: directory.appendingPathComponent("skiagrafia_guide.toml"),
+                atomically: true, encoding: .utf8
+            )
+        }
+        return directory
+    }
+
+    /// Catches: an image imported from a folder that carries the conventional
+    /// Domain Guide being processed as though no guide existed. The batch path
+    /// has always honoured one; the single-image path ignored it entirely.
+    @Test func animageBesideAGuideAdoptsIt() throws {
+        let directory = try imageFolder(withGuide: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let workspace = WorkspaceModel(engine: UnavailableEngineClient(reason: "test"))
+
+        workspace.loadImage(from: directory.appendingPathComponent("product.png"))
+
+        #expect(workspace.knowledgePackURL?.lastPathComponent == "skiagrafia_guide.toml")
+    }
+
+    /// Catches: a guide being invented for a folder that has none.
+    @Test func anImageWithoutAGuideAdoptsNothing() throws {
+        let directory = try imageFolder(withGuide: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let workspace = WorkspaceModel(engine: UnavailableEngineClient(reason: "test"))
+
+        workspace.loadImage(from: directory.appendingPathComponent("product.png"))
+
+        #expect(workspace.knowledgePackURL == nil)
+    }
+}

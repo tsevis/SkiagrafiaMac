@@ -57,3 +57,33 @@ def _layer_metadata(result: Any, output_directory: Path) -> list[dict[str, Any]]
             }
         )
     return layers
+
+
+def _process_outputs(result: Any, output_directory: Path) -> dict[str, Any]:
+    """Validated local output metadata for one finished single-image run.
+
+    The all-objects composite already travels inside ``tiffURLs``; naming it
+    separately lets the app tell the whole-subject sidecar apart from a
+    per-layer export instead of inferring it from a filename.
+    """
+    svg_path = (
+        _validated_output_path(result.svg_path, output_directory, description="SVG export")
+        if result.svg_path
+        else None
+    )
+    tiff_paths = [
+        _validated_output_path(path, output_directory, description="TIFF export")
+        for path in result.tiff_files
+    ]
+    composite = getattr(result, "all_objects_tiff_path", None)
+    composite_path = (
+        _validated_output_path(composite, output_directory, description="all-objects TIFF export")
+        if composite
+        else None
+    )
+    return {
+        "outputDirectory": _file_url(output_directory),
+        "svgURL": _file_url(svg_path) if svg_path else None,
+        "tiffURLs": [_file_url(path) for path in tiff_paths],
+        "allObjectsTIFFURL": _file_url(composite_path) if composite_path else None,
+    }

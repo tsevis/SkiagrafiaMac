@@ -40,6 +40,21 @@ struct EngineOutputMetadata: Codable, Equatable, Sendable {
     let outputDirectory: URL
     let svgURL: URL?
     let tiffURLs: [URL]
+    /// The whole-subject composite. It is also present in `tiffURLs`; naming
+    /// it separately is what lets the app tell it apart from a layer export.
+    let allObjectsTIFFURL: URL?
+
+    init(
+        outputDirectory: URL,
+        svgURL: URL?,
+        tiffURLs: [URL],
+        allObjectsTIFFURL: URL? = nil
+    ) {
+        self.outputDirectory = outputDirectory
+        self.svgURL = svgURL
+        self.tiffURLs = tiffURLs
+        self.allObjectsTIFFURL = allObjectsTIFFURL
+    }
 }
 
 enum EngineBatchJobStatus: String, Codable, Equatable, Sendable {

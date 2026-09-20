@@ -83,6 +83,7 @@ from adapter.environment import (
 )
 from adapter.layers import (
     _layer_metadata,
+    _process_outputs,
     _write_mask_preview,
 )
 from adapter.mlx_bridge import (
@@ -112,6 +113,7 @@ from adapter.protocol import (
     _validate_initial_request,
 )
 from adapter.validation import (
+    _DOMAIN_GUIDE_FILENAME,
     _check_cancelled,
     _confirmed_labels,
     _file_url,
@@ -122,9 +124,30 @@ from adapter.validation import (
     _output_directory,
     _path_from_file_url,
     _selection_request,
+    _source_knowledge_pack,
     _stage_source_for_pipeline,
     _validated_output_path,
 )
+
+
+def _scan_candidates(result: Any) -> list[dict[str, Any]]:
+    """Protocol candidates, including the child parts the core identified.
+
+    ``discover_parts`` is on by default in the core, so a scan already knows
+    which parts belong to a parent. Dropping them left the native review step
+    unable to offer a part the local pipeline had genuinely found.
+    """
+    children_by_parent = getattr(result, "children_by_parent", None) or {}
+    return [
+        {
+            "id": candidate.canonical_label,
+            "label": candidate.display_label,
+            "confidence": candidate.confidence,
+            "boundingBox": None,
+            "children": list(children_by_parent.get(candidate.canonical_label, [])),
+        }
+        for candidate in result.candidates
+    ]
 
 
 def _scan(request_id: str, params: dict[str, Any], cancel_event: threading.Event) -> None:
@@ -132,6 +155,7 @@ def _scan(request_id: str, params: dict[str, Any], cancel_event: threading.Event
     image = _load_rgb_image(source_path)
     confirmed_labels = _confirmed_labels(params)
     selection_request = _selection_request(params)
+    knowledge_pack_path = _source_knowledge_pack(params, source_path)
     _check_cancelled(cancel_event)
 
     legacy_root = _legacy_root()
@@ -143,7 +167,7 @@ def _scan(request_id: str, params: dict[str, Any], cancel_event: threading.Event
 
     with contextlib.redirect_stdout(sys.stderr):
         sys.path.insert(0, str(legacy_root))
-        from core.factory import build_interrogation_settings
+        from core.factory import build_interrogation_settings, build_knowledge_pack
         from core.interrogation import GuidedInterrogator
         from utils.preferences import load_preferences
 
@@ -153,20 +177,16 @@ def _scan(request_id: str, params: dict[str, Any], cancel_event: threading.Event
             overrides={"selection_request": selection_request},
         )
         interrogator = GuidedInterrogator(settings)
+        knowledge_pack = (
+            build_knowledge_pack(str(knowledge_pack_path)) if knowledge_pack_path else None
+        )
         result = interrogator.interrogate(
             image,
             confirmed_labels=confirmed_labels or None,
+            knowledge_pack=knowledge_pack,
         )
     _check_cancelled(cancel_event)
-    candidates = [
-        {
-            "id": candidate.canonical_label,
-            "label": candidate.display_label,
-            "confidence": candidate.confidence,
-            "boundingBox": None,
-        }
-        for candidate in result.candidates
-    ]
+    candidates = _scan_candidates(result)
     _emit(
         request_id,
         "candidates",
@@ -195,6 +215,7 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
         image_width=int(source_image.shape[1]),
         image_height=int(source_image.shape[0]),
     )
+    knowledge_pack_path = _source_knowledge_pack(params, source_path)
     output_directory = _output_directory(params)
     staged_source = _stage_source_for_pipeline(source_path, output_directory)
     _check_cancelled(cancel_event)
@@ -208,7 +229,7 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
 
     with contextlib.redirect_stdout(sys.stderr):
         sys.path.insert(0, str(legacy_root))
-        from core.factory import build_capabilities
+        from core.factory import build_capabilities, build_knowledge_pack
         from core.orchestrator import PIPELINE_STEPS, Orchestrator
         from utils.preferences import get_models_dir, load_preferences
 
@@ -295,6 +316,11 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
             box_threshold=float(prefs.get("sam_box_threshold", 0.35)),
             text_threshold=float(prefs.get("sam_text_threshold", 0.25)),
             progress_callback=report_progress,
+            # The batch path has always honoured a reviewed folder's guide; a
+            # single image can carry the same local convention beside it.
+            knowledge_pack=(
+                build_knowledge_pack(str(knowledge_pack_path)) if knowledge_pack_path else None
+            ),
         )
         # Keep legacy CWD-derived writes inside the run folder as a second
         # containment layer.  All required model paths have already been
@@ -310,20 +336,7 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
         raise RuntimeError(result.error)
 
     layers = _layer_metadata(result, output_directory)
-    svg_path = (
-        _validated_output_path(result.svg_path, output_directory, description="SVG export")
-        if result.svg_path
-        else None
-    )
-    tiff_paths = [
-        _validated_output_path(path, output_directory, description="TIFF export")
-        for path in result.tiff_files
-    ]
-    outputs = {
-        "outputDirectory": _file_url(output_directory),
-        "svgURL": _file_url(svg_path) if svg_path else None,
-        "tiffURLs": [_file_url(path) for path in tiff_paths],
-    }
+    outputs = _process_outputs(result, output_directory)
     _emit(
         request_id,
         "layers",

@@ -317,6 +317,73 @@ class AdapterOutputIsolationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "at most 2000 characters"):
             self.adapter._selection_request({"selectionRequest": "x" * 2_001})
 
+    def test_a_single_image_domain_guide_must_be_the_convention_beside_its_source(self) -> None:
+        """The batch path already snapshots a reviewed folder's guide. A single
+        image has no reviewed folder, so the only defensible boundary is the
+        image's own directory and the conventional filename."""
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            folder = root / "shoot"
+            folder.mkdir()
+            source = folder / "product.png"
+            source.write_bytes(b"local input")
+            guide = folder / "skiagrafia_guide.toml"
+            guide.write_text("[domain]\nname = 'Test'\n", encoding="utf-8")
+            elsewhere = root / "skiagrafia_guide.toml"
+            elsewhere.write_text("[domain]\nname = 'Elsewhere'\n", encoding="utf-8")
+            misnamed = folder / "notes.toml"
+            misnamed.write_text("[notes]\n", encoding="utf-8")
+
+            self.assertIsNone(self.adapter._source_knowledge_pack({}, source))
+            self.assertEqual(
+                self.adapter._source_knowledge_pack({"knowledgePackURL": guide.as_uri()}, source),
+                guide.resolve(),
+            )
+            with self.assertRaisesRegex(ValueError, "skiagrafia_guide.toml"):
+                self.adapter._source_knowledge_pack({"knowledgePackURL": misnamed.as_uri()}, source)
+            with self.assertRaisesRegex(ValueError, "beside"):
+                self.adapter._source_knowledge_pack({"knowledgePackURL": elsewhere.as_uri()}, source)
+
+    def test_scan_candidates_carry_the_child_parts_the_core_found(self) -> None:
+        """discover_parts is on by default in the core, so every scan already
+        produces child parts. Dropping them left the native review step unable
+        to offer a part the local pipeline had genuinely identified."""
+        parent = mock.Mock(canonical_label="monitor", display_label="monitor", confidence=0.8)
+        childless = mock.Mock(canonical_label="cable", display_label="cable", confidence=0.4)
+        result = mock.Mock(
+            candidates=[parent, childless],
+            children_by_parent={"monitor": ["screen", "stand"]},
+        )
+
+        candidates = self.adapter._scan_candidates(result)
+
+        self.assertEqual([c["id"] for c in candidates], ["monitor", "cable"])
+        self.assertEqual(candidates[0]["children"], ["screen", "stand"])
+        self.assertEqual(candidates[1]["children"], [])
+
+    def test_process_outputs_identify_the_all_objects_composite(self) -> None:
+        """The composite already travels inside tiffURLs, so the app cannot tell
+        it apart from a per-layer export. Naming it lets the canvas treat the
+        whole-subject sidecar as what it is."""
+        with tempfile.TemporaryDirectory() as temporary:
+            output_directory = Path(temporary)
+            layer_tiff = output_directory / "image_layer-001.tiff"
+            composite = output_directory / "image_all-objects.tiff"
+            svg = output_directory / "image.svg"
+            for path in (layer_tiff, composite, svg):
+                path.write_bytes(b"real local export")
+            result = mock.Mock(
+                svg_path=str(svg),
+                tiff_files=[str(layer_tiff), str(composite)],
+                all_objects_tiff_path=str(composite),
+            )
+
+            outputs = self.adapter._process_outputs(result, output_directory)
+
+            self.assertEqual(outputs["allObjectsTIFFURL"], composite.resolve().as_uri())
+            self.assertEqual(len(outputs["tiffURLs"]), 2)
+            self.assertEqual(outputs["svgURL"], svg.resolve().as_uri())
+
     def test_manual_boxes_are_converted_to_real_source_pixels(self) -> None:
         detections = self.adapter._manual_detections(
             {

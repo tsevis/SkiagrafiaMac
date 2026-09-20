@@ -146,6 +146,34 @@ struct DetectionCandidate: Codable, Equatable, Hashable, Identifiable, Sendable 
     let label: String
     let confidence: Double?
     let boundingBox: NormalizedRect?
+    /// Parts the local core identified as belonging to this candidate. They
+    /// are review suggestions like the candidate itself, never confirmations.
+    let children: [String]
+
+    init(
+        id: String,
+        label: String,
+        confidence: Double?,
+        boundingBox: NormalizedRect?,
+        children: [String] = []
+    ) {
+        self.id = id
+        self.label = label
+        self.confidence = confidence
+        self.boundingBox = boundingBox
+        self.children = children
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        label = try container.decode(String.self, forKey: .label)
+        confidence = try container.decodeIfPresent(Double.self, forKey: .confidence)
+        boundingBox = try container.decodeIfPresent(NormalizedRect.self, forKey: .boundingBox)
+        // Additive in protocol v1: a helper that predates child parts must
+        // still decode rather than failing the whole scan.
+        children = try container.decodeIfPresent([String].self, forKey: .children) ?? []
+    }
 }
 
 enum WorkspacePhase: Equatable {

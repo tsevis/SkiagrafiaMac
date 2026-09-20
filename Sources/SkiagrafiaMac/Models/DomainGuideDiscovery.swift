@@ -1,7 +1,10 @@
 import Foundation
 
-/// Finds the reviewed folder's optional Domain Guide.
-enum BatchGuideDiscovery {
+/// Finds a folder's optional Domain Guide.
+///
+/// Both workflows use the same local convention: the batch path looks in the
+/// reviewed folder, the single-image path beside the image itself.
+enum DomainGuideDiscovery {
     /// Mirrors the current Python workflow: a Domain Guide is opt-in only
     /// when the reviewed folder contains its conventional local TOML file.
     static func discoveredKnowledgePack(in inputDirectory: URL) -> URL? {
