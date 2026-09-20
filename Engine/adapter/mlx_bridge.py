@@ -12,6 +12,18 @@ if TYPE_CHECKING:
     from models.grounded_sam import DetectionResult
 
 
+def _spatially_ordered(detections: list["DetectionResult"]) -> list["DetectionResult"]:
+    """Order detections the way the local core orders its own MLX results.
+
+    Layer identifiers are assigned in detection order, so this is what decides
+    which instance becomes ``object-001``. ``models.mlx_sam3.MLXSAM3`` sorts by
+    the same key and says why: spatial order keeps instance naming stable
+    across runs. Returning the worker's order instead would make one image
+    produce differently numbered exports depending on which front end ran it.
+    """
+    return sorted(detections, key=lambda detection: (detection.bbox[0], detection.bbox[1]))
+
+
 class _CacheOwner(Protocol):
     """The one thing this bridge needs from the segmenter it displaced.
 
@@ -231,7 +243,7 @@ class MLXSAM3SubprocessBridge:
                         source="mlx-sam3",
                     )
                 )
-            return detections
+            return _spatially_ordered(detections)
         finally:
             image_path.unlink(missing_ok=True)
 

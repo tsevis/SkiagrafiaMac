@@ -93,6 +93,7 @@ from adapter.layers import (
     _write_mask_preview,
 )
 from adapter.mlx_bridge import (
+    _spatially_ordered,
     MLXSAM3SubprocessBridge,
 )
 from adapter.preflight import (

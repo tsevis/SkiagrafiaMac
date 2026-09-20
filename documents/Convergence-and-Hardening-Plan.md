@@ -567,12 +567,30 @@ was 4.4, hygiene rather than convergence, and it is done.
 Phases 5 and 6 are done apart from the two items closed above. The plan has no
 remaining work in it.
 
-What comes next should come from use rather than from this document. The one
-thing worth doing before trusting it in earnest is a parity check: run one real
-image through the Python application and through this adapter, and compare the
-SVG and TIFF they produce. Every verification in this plan was a unit test, a
-protocol round-trip or a read-only preflight; none of them watched the two
-front-ends agree on a picture.
+What comes next should come from use rather than from this document.
+
+The parity check has been done, and it earned its place. One image, the label
+`hand`, three instances, run through the core the way the Python application
+runs it and through this adapter, then compared byte for byte. The core proved
+deterministic — two of its own runs were identical — so the differences that
+showed up against the adapter were real rather than noise.
+
+They were: the same SVG paths in a different order, and per-layer TIFFs whose
+RGB matched exactly while their alpha differed by whole regions. The
+all-objects composite was identical. That combination has one explanation: the
+instances were the same and only their numbering differed, so `object-001` in
+one run was a different hand from `object-001` in the other.
+
+The cause was in this repository. `models.mlx_sam3.MLXSAM3` sorts its
+detections spatially and says why — instance naming has to stay stable across
+runs — and the adapter's MLX bridge returned the worker's order instead.
+Layer identifiers are assigned in detection order, so the same image produced
+differently numbered exports depending on which front end ran it. With the sort
+applied, every file matches byte for byte.
+
+Nothing in this plan would have found that. Every other verification was a unit
+test, a protocol round-trip or a read-only preflight; none of them watched the
+two front ends agree on a picture.
 
 No calendar estimate is given here. The audit measured the code; it did not
 measure how long anyone takes to change it, and a number written without that

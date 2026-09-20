@@ -735,6 +735,31 @@ class AdapterOutputIsolationTests(unittest.TestCase):
         self.assertEqual(original["jobs"][0]["status"], "pending")
         self.assertIsNot(updated["jobs"], original_jobs)
 
+    def test_mlx_detections_are_ordered_the_way_the_core_orders_them(self) -> None:
+        """Layer identifiers are assigned in detection order, so the order is
+        what decides which instance ends up in object-001. The core sorts its
+        MLX detections spatially for exactly that reason; a bridge that returns
+        the worker's order instead makes the same image produce differently
+        numbered exports depending on which front end ran it."""
+        unordered = [
+            mock.Mock(bbox=(662, 103, 700, 156)),
+            mock.Mock(bbox=(0, 421, 35, 590)),
+            mock.Mock(bbox=(64, 254, 122, 306)),
+        ]
+
+        ordered = self.adapter._spatially_ordered(unordered)
+
+        self.assertEqual(
+            [detection.bbox for detection in ordered],
+            [(0, 421, 35, 590), (64, 254, 122, 306), (662, 103, 700, 156)],
+        )
+        # Same left edge falls back to the top edge, as the core's key does.
+        tied = [mock.Mock(bbox=(10, 90, 20, 100)), mock.Mock(bbox=(10, 5, 20, 15))]
+        self.assertEqual(
+            [d.bbox for d in self.adapter._spatially_ordered(tied)],
+            [(10, 5, 20, 15), (10, 90, 20, 100)],
+        )
+
     def test_manual_boxes_are_converted_to_real_source_pixels(self) -> None:
         detections = self.adapter._manual_detections(
             {
