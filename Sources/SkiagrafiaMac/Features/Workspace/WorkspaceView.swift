@@ -210,6 +210,19 @@ private struct ControlsSidebar: View {
             }
 
             Section("Process") {
+
+                Picker("Output", selection: $workspace.outputMode) {
+                    ForEach(EngineOutputMode.allCases, id: \.self) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .pickerStyle(.menu)
+                .disabled(workspace.phase.isWorking)
+
+                Text(workspace.outputMode.detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
                 Text("Confirm one or more labels, then create real local masks and exports.")
                     .foregroundStyle(.secondary)
 

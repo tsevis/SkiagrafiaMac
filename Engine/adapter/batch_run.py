@@ -14,7 +14,13 @@ from .batch_triage import _batch_job_triage
 from .environment import _apply_native_preference_overrides, _effective_segmentation_backend, _legacy_root, _mlx_python_executable, _mlx_source_directory
 from .mlx_bridge import MLXSAM3SubprocessBridge
 from .protocol import OperationCancelled, _emit
-from .validation import _check_cancelled, _confirmed_labels, _path_from_file_url, _selection_request
+from .validation import (
+    _check_cancelled,
+    _confirmed_labels,
+    _output_mode,
+    _path_from_file_url,
+    _selection_request,
+)
 
 
 def _batch_capabilities(
@@ -144,7 +150,7 @@ def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, c
                 orchestrator = Orchestrator(
                     capabilities=capabilities,
                     output_dir=job_directory,
-                    output_mode="vector+bitmap",
+                    output_mode=_output_mode(state),
                     quality=str(preferences.get("quality_profile", "balanced")),
                     bilateral_d=int(preferences.get("bilateral_filter_d", 9)),
                     box_threshold=float(preferences.get("sam_box_threshold", 0.35)),

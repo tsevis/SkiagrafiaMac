@@ -228,3 +228,18 @@ def _source_knowledge_pack(params: dict[str, Any], source_path: Path) -> Path | 
     if path.parent.resolve() != source_path.parent.resolve():
         raise ValueError("knowledgePackURL must sit beside sourceURL")
     return path
+
+
+# The core takes output_mode as an orchestrator argument but keeps no
+# preference for it, so the choice has to travel with the request.
+_OUTPUT_MODES = ("vector+bitmap", "vector", "bitmap")
+
+
+def _output_mode(params: dict[str, Any]) -> str:
+    """Validate the requested output mode, defaulting to both."""
+    raw_mode = params.get("outputMode")
+    if raw_mode is None:
+        return _OUTPUT_MODES[0]
+    if not isinstance(raw_mode, str) or raw_mode not in _OUTPUT_MODES:
+        raise ValueError(f"outputMode must be one of {', '.join(_OUTPUT_MODES)}")
+    return raw_mode

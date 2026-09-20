@@ -118,3 +118,23 @@ struct DomainGuideAdoptionTests {
         #expect(workspace.knowledgePackURL == nil)
     }
 }
+
+struct EngineOutputModeTests {
+    /// Catches: a raw value drifting from what the engine accepts. These
+    /// strings cross a language boundary, so a rename here would only surface
+    /// as a rejected request at run time.
+    @Test func rawValuesAreTheStringsTheEngineAccepts() {
+        #expect(EngineOutputMode.allCases.map(\.rawValue) == ["vector+bitmap", "vector", "bitmap"])
+    }
+
+    /// Catches: a request losing the chosen mode on its way to the engine.
+    @Test func processCarriesTheChosenOutputMode() {
+        let request = ProcessRequest(
+            sourceURL: URL(fileURLWithPath: "/tmp/shoot/product.png"),
+            confirmedLabels: ["product"],
+            outputMode: .vector,
+            outputDirectory: URL(fileURLWithPath: "/tmp/run")
+        )
+        #expect(request.outputMode == .vector)
+    }
+}

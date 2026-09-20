@@ -188,6 +188,20 @@ private struct BatchControlsSidebar: View {
             }
 
             Section("3. Local processing") {
+                Picker("Output", selection: $batch.outputMode) {
+                    ForEach(EngineOutputMode.allCases, id: \.self) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .pickerStyle(.menu)
+                // Frozen into the manifest when the run starts, so a resume
+                // cannot change what a half-finished batch produces.
+                .disabled(batch.phase.isWorking)
+
+                Text(batch.outputMode.detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
                 Text(batch.phase.title)
                     .foregroundStyle(batch.phase.isWorking ? .secondary : .primary)
 

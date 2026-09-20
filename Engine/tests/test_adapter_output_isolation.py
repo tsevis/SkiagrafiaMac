@@ -384,6 +384,43 @@ class AdapterOutputIsolationTests(unittest.TestCase):
             self.assertEqual(len(outputs["tiffURLs"]), 2)
             self.assertEqual(outputs["svgURL"], svg.resolve().as_uri())
 
+    def test_output_mode_is_a_bounded_choice_that_defaults_to_both(self) -> None:
+        """output_mode is not among the core's preferences, so the adapter hard
+        coded it and a user could never ask for vector only, which skips the
+        per-layer matte and TIFF work entirely."""
+        self.assertEqual(self.adapter._output_mode({}), "vector+bitmap")
+        self.assertEqual(self.adapter._output_mode({"outputMode": "vector"}), "vector")
+        self.assertEqual(self.adapter._output_mode({"outputMode": "bitmap"}), "bitmap")
+        for invalid in ["", "svg", "vector+", 3, None.__class__]:
+            with self.assertRaisesRegex(ValueError, "outputMode"):
+                self.adapter._output_mode({"outputMode": invalid})
+
+    def test_a_resumed_batch_keeps_the_output_mode_it_started_with(self) -> None:
+        """Changing what a half-finished batch produces partway through would
+        leave one run with two different kinds of output."""
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            input_directory = root / "input"
+            input_directory.mkdir()
+            source = input_directory / "product.png"
+            source.write_bytes(b"local input")
+
+            state, output_directory = self.adapter._new_batch_state(
+                {
+                    "inputDirectoryURL": input_directory.as_uri(),
+                    "sourceURLs": [source.as_uri()],
+                    "confirmedLabels": ["product"],
+                    "outputMode": "vector",
+                    "outputDirectory": (root / "output").as_uri(),
+                }
+            )
+            self.assertEqual(state["outputMode"], "vector")
+
+            reloaded, _ = self.adapter._load_batch_state(
+                {"outputDirectory": output_directory.as_uri()}
+            )
+            self.assertEqual(reloaded["outputMode"], "vector")
+
     def test_manual_boxes_are_converted_to_real_source_pixels(self) -> None:
         detections = self.adapter._manual_detections(
             {

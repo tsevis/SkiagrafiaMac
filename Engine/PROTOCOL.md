@@ -100,6 +100,7 @@ annotation or a fabricated mask.
       }
     ],
     "knowledgePackURL": "file:///path/to/skiagrafia_guide.toml",
+    "outputMode": "vector+bitmap",
     "outputDirectory": "file:///path/to/Skiagrafia/Exports/image-A6BA95F5"
   }
 }
@@ -107,6 +108,11 @@ annotation or a fabricated mask.
 
 `knowledgePackURL` follows the same rule as in `scan` and is passed to the
 existing local orchestrator, which the batch path has always done.
+
+`outputMode` is optional and is one of `vector+bitmap`, `vector`, or `bitmap`;
+it defaults to `vector+bitmap`. The core accepts it per run and keeps no
+preference for it, so the choice travels with the request. `vector` skips the
+per-layer matte and TIFF work; the all-objects sidecar is still written.
 
 ### `batchStart`
 
@@ -132,6 +138,7 @@ unreviewed folder path itself or fabricates a successful job.
     "confirmedLabels": ["product"],
     "selectionRequest": "Select the largest product only; exclude signage.",
     "knowledgePackURL": "file:///path/to/reviewed-images/skiagrafia_guide.toml",
+    "outputMode": "vector+bitmap",
     "triageDecisions": [
       {
         "sourceURL": "file:///path/to/reviewed-images/product-b.png",
@@ -159,6 +166,10 @@ local `skiagrafia_guide.toml` file inside `inputDirectoryURL`. Before any ML
 work begins, the helper copies it to `.engine-guide/` under `outputDirectory`;
 resumes validate and use only that staged snapshot, never a mutable external
 guide path.
+
+`outputMode` follows the same rule as in `process` and is frozen into
+`native-batch-state.json` before any work begins, so a resumed batch cannot
+change what a half-finished run produces.
 
 `triageDecisions` is optional and represents explicit human review for an
 already-selected source. Each `sourceURL` must be one of `sourceURLs`, and

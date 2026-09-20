@@ -41,6 +41,9 @@ struct ProcessRequest: Codable, Equatable, Sendable {
     let manualDetections: [ManualDetection]
     /// The same local Domain Guide convention the scan step may have used.
     let knowledgePackURL: URL?
+    /// What this run should produce. The core takes it per run rather than
+    /// from a preference, so it travels with the request.
+    let outputMode: EngineOutputMode
     let outputDirectory: URL
 
     init(
@@ -49,6 +52,7 @@ struct ProcessRequest: Codable, Equatable, Sendable {
         selectionRequest: String = "",
         manualDetections: [ManualDetection] = [],
         knowledgePackURL: URL? = nil,
+        outputMode: EngineOutputMode = .vectorAndBitmap,
         outputDirectory: URL
     ) {
         self.sourceURL = sourceURL
@@ -56,6 +60,7 @@ struct ProcessRequest: Codable, Equatable, Sendable {
         self.selectionRequest = selectionRequest
         self.manualDetections = manualDetections
         self.knowledgePackURL = knowledgePackURL
+        self.outputMode = outputMode
         self.outputDirectory = outputDirectory
     }
 }
@@ -78,6 +83,9 @@ struct BatchStartRequest: Codable, Equatable, Sendable {
     /// confirmed for the batch, but is never sent to the pipeline for this
     /// source image. This preserves curator decisions for ambiguous inputs.
     let triageDecisions: [BatchTriageDecision]
+    /// What the batch should produce. It is frozen into the manifest with
+    /// everything else, so a resume cannot change it partway through.
+    let outputMode: EngineOutputMode
     let outputDirectory: URL
 
     init(
@@ -87,6 +95,7 @@ struct BatchStartRequest: Codable, Equatable, Sendable {
         selectionRequest: String = "",
         knowledgePackURL: URL? = nil,
         triageDecisions: [BatchTriageDecision] = [],
+        outputMode: EngineOutputMode = .vectorAndBitmap,
         outputDirectory: URL
     ) {
         self.inputDirectoryURL = inputDirectoryURL
@@ -95,6 +104,7 @@ struct BatchStartRequest: Codable, Equatable, Sendable {
         self.selectionRequest = selectionRequest
         self.knowledgePackURL = knowledgePackURL
         self.triageDecisions = triageDecisions
+        self.outputMode = outputMode
         self.outputDirectory = outputDirectory
     }
 }

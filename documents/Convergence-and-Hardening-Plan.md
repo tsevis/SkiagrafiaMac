@@ -307,10 +307,26 @@ prioritised by what changes output: `quality_profile`, `vlm_backend`,
 Until then a native user must open the Tkinter app to change half of what
 affects their results.
 
-Also in this phase: remove the hardcoded `~/ai/claudecode/mozaix/models`
-fallback (`skiagrafia_engine.py:464`). It is one machine's layout embedded in
-the adapter, and on another machine it either does not exist or resolves to
-something unrelated.
+The plan also called for removing the hardcoded `~/ai/claudecode/mozaix/models`
+fallback as one machine's layout embedded in the adapter. That was wrong. The
+core declares the identical path as `utils.preferences._SHARED_MODELS_DIR` and
+calls it the single source of truth for the default model library, so the
+adapter is mirroring the project's own default rather than inventing one. It
+stays, and now says what it mirrors and why it is not imported: the resolution
+runs during the preflight, which must work when the core cannot be imported.
+
+Two further corrections found while implementing this phase. The all-objects
+TIFF was described as dropped; it already travelled inside `tiffURLs`, so what
+was missing was its identity, not the file. And PDF is not an argument the core
+accepts: `write_pdf` is called only by the Tkinter UI, never by the
+orchestrator, so exposing it means the adapter calling it, which is a different
+piece of work from the rest of this phase and is not done here.
+
+The VTracer controls and `quality_profile` were listed as unreachable. They are
+not: `build_capabilities` falls back to the preference values when no override
+is passed, so the adapter already honours whatever the user set in
+`preferences.json`. What is missing is native control over them, which is a
+smaller gap than the table implied.
 
 ## Phase 6 — Capabilities with no native counterpart
 

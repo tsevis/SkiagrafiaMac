@@ -47,6 +47,11 @@ def _configured_models_directory() -> Path:
     configured = str(saved.get("models_directory", "")).strip()
     if configured:
         return Path(configured).expanduser()
+    # Mirrors utils.preferences._SHARED_MODELS_DIR in the core, which is that
+    # project's single source of truth for the default model library. It is
+    # duplicated rather than imported because this resolution runs during the
+    # read-only preflight, which must work when the core cannot be imported at
+    # all -- that is the condition the preflight exists to report.
     shared = Path.home() / "ai" / "claudecode" / "mozaix" / "models"
     if shared.is_dir():
         return shared

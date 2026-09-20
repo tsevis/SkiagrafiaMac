@@ -18,6 +18,7 @@ final class WorkspaceModel: ObservableObject {
     @Published private(set) var manualDetections: [ManualDetection] = []
     @Published private(set) var activeManualBoxLabel: String?
     @Published var labelDraft = ""
+    @Published var outputMode: EngineOutputMode = .vectorAndBitmap
     @Published var isImporting = false
     @Published private(set) var hiddenLayerIDs: Set<String> = []
 
@@ -299,6 +300,7 @@ final class WorkspaceModel: ObservableObject {
                 selectionRequest: selectionRequest,
                 manualDetections: manualDetections,
                 knowledgePackURL: knowledgePackURL,
+                outputMode: outputMode,
                 outputDirectory: outputDirectory
             )
             Task { [engine] in

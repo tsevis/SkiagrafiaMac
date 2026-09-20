@@ -17,6 +17,7 @@ from .validation import (
     _file_url,
     _is_within,
     _output_directory,
+    _output_mode,
     _path_from_file_url,
     _selection_request,
 )
@@ -188,6 +189,7 @@ def _new_batch_state(params: dict[str, Any]) -> tuple[dict[str, Any], Path]:
         "outputDirectory": _file_url(output_directory),
         "confirmedLabels": confirmed_labels,
         "selectionRequest": selection_request,
+        "outputMode": _output_mode(params),
         "knowledgePackURL": knowledge_pack_url,
         "jobs": jobs,
     }

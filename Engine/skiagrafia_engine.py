@@ -114,6 +114,7 @@ from adapter.protocol import (
 )
 from adapter.validation import (
     _DOMAIN_GUIDE_FILENAME,
+    _OUTPUT_MODES,
     _check_cancelled,
     _confirmed_labels,
     _file_url,
@@ -122,6 +123,7 @@ from adapter.validation import (
     _manual_detections,
     _normalised_bbox,
     _output_directory,
+    _output_mode,
     _path_from_file_url,
     _selection_request,
     _source_knowledge_pack,
@@ -310,7 +312,7 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
         orchestrator = Orchestrator(
             capabilities=capabilities,
             output_dir=output_directory,
-            output_mode="vector+bitmap",
+            output_mode=_output_mode(params),
             quality=str(prefs.get("quality_profile", "balanced")),
             bilateral_d=int(prefs.get("bilateral_filter_d", 9)),
             box_threshold=float(prefs.get("sam_box_threshold", 0.35)),
