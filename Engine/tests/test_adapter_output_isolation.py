@@ -449,6 +449,43 @@ class AdapterOutputIsolationTests(unittest.TestCase):
                     }
                 )
 
+    def test_batch_state_write_leaves_no_temporary_file_behind(self) -> None:
+        """A failed state write must not leave a partial file in the batch
+        directory, where a later resume would find it beside the real one."""
+        with tempfile.TemporaryDirectory() as temporary:
+            output_directory = Path(temporary) / "output"
+            output_directory.mkdir()
+
+            with mock.patch.object(self.adapter.os, "replace", side_effect=OSError("no space")):
+                with self.assertRaises(OSError):
+                    self.adapter._write_batch_state(output_directory, {"version": 1})
+
+            self.assertEqual(sorted(p.name for p in output_directory.iterdir()), [])
+
+    def test_batch_rejects_a_toml_that_is_not_the_conventional_domain_guide(self) -> None:
+        """PROTOCOL.md names skiagrafia_guide.toml, and resume already enforces
+        that name. Accepting any .toml at batchStart lets an unrelated file be
+        staged under the guide's name and used as the batch's Domain Guide."""
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            input_directory = root / "input"
+            input_directory.mkdir()
+            source = input_directory / "product.png"
+            unrelated = input_directory / "notes.toml"
+            source.write_bytes(b"local input")
+            unrelated.write_text("[notes]\nkeep = true\n", encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, "skiagrafia_guide.toml"):
+                self.adapter._new_batch_state(
+                    {
+                        "inputDirectoryURL": input_directory.as_uri(),
+                        "sourceURLs": [source.as_uri()],
+                        "confirmedLabels": ["product"],
+                        "knowledgePackURL": unrelated.as_uri(),
+                        "outputDirectory": (root / "output").as_uri(),
+                    }
+                )
+
     def test_batch_triage_rejects_unreviewed_sources_and_unconfirmed_labels(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

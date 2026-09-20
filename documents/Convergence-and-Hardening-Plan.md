@@ -151,13 +151,24 @@ both are prerequisites for trusting batch state in Phase 5.
 ### 3.1 Durable batch state
 
 `_write_batch_state` (`skiagrafia_engine.py:1515`) does `write_text` +
-`os.replace` with no `fsync`, no symlink guard, and no cleanup of the `.tmp`
-on failure. `PROTOCOL.md` calls this state durable. The core already has a
-correct implementation in `utils/security.atomic_write_bytes()` that does all
-three.
+`os.replace` with no `fsync` and no cleanup of the `.tmp` on failure.
+`PROTOCOL.md` calls this state durable.
 
-**Fix.** Call the core helper. This is the first and smallest instance of the
-Phase 4 pattern, which is why it runs here.
+An earlier draft of this plan also listed a missing symlink guard. That was
+wrong and is recorded here rather than quietly dropped: `rename(2)` does not
+follow a symlinked destination, so `os.replace` replaces the link itself. The
+behaviour was checked directly before the fix was written. The two real gaps
+are durability and the orphaned temporary.
+
+**Fix.** Mirror `utils/security.atomic_write_bytes()` rather than import it.
+Principle 2 prefers the core, and this is the exception it allows: batch state
+is written before the core is imported, so persisting it must not require the
+sibling checkout to be importable, and the adapter's own test suite stays free
+of that dependency. The reason is recorded in the function's docstring.
+
+**Coverage.** The orphaned temporary is observable and is tested. Durability
+is not observable in-process, so `fsync` is deliberately untested rather than
+covered by a test that only asserts it was called.
 
 ### 3.2 Domain Guide filename
 

@@ -17,6 +17,7 @@ import os
 import select
 import shutil
 import subprocess
+import tempfile
 import sys
 import threading
 import time
@@ -1354,6 +1355,7 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
 
 _BATCH_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
 _BATCH_STATE_FILENAME = "native-batch-state.json"
+_DOMAIN_GUIDE_FILENAME = "skiagrafia_guide.toml"
 
 
 def _is_within(path: Path, directory: Path) -> bool:
@@ -1471,12 +1473,17 @@ def _stage_batch_knowledge_pack(
     source = _path_from_file_url(raw_url, field="knowledgePackURL")
     if not source.is_file() or source.suffix.lower() != ".toml":
         raise ValueError("knowledgePackURL must be a readable local TOML file")
+    # PROTOCOL.md names the conventional guide, and _batch_knowledge_pack_path
+    # already requires that name on resume. Accepting any .toml here would let
+    # an unrelated file be staged under the guide's name.
+    if source.name != _DOMAIN_GUIDE_FILENAME:
+        raise ValueError(f"knowledgePackURL must be the conventional {_DOMAIN_GUIDE_FILENAME}")
     if not _is_within(source, input_directory):
         raise ValueError("knowledgePackURL must be inside inputDirectoryURL")
 
     guide_directory = output_directory / ".engine-guide"
     guide_directory.mkdir(parents=True, exist_ok=True)
-    staged = guide_directory / "skiagrafia_guide.toml"
+    staged = guide_directory / _DOMAIN_GUIDE_FILENAME
     try:
         shutil.copy2(source, staged)
     except OSError as exc:
@@ -1494,7 +1501,7 @@ def _batch_knowledge_pack_path(state: dict[str, Any], output_directory: Path) ->
     path = _path_from_file_url(raw_url, field="knowledgePackURL")
     guide_directory = output_directory / ".engine-guide"
     if (
-        path.name != "skiagrafia_guide.toml"
+        path.name != _DOMAIN_GUIDE_FILENAME
         or path.suffix.lower() != ".toml"
         or not path.is_file()
         or not _is_within(path, guide_directory)
@@ -1513,10 +1520,32 @@ def _batch_state_path(output_directory: Path) -> Path:
 
 
 def _write_batch_state(output_directory: Path, state: dict[str, Any]) -> None:
+    """Persist batch state durably.
+
+    This mirrors ``utils.security.atomic_write_bytes`` in the local core
+    deliberately rather than importing it: batch state is written before the
+    core is imported, so persisting it must not require the sibling checkout to
+    be importable, and the adapter's own tests stay free of that dependency.
+
+    A plain write followed by ``os.replace`` is atomic but not durable. After a
+    crash the replacement can be visible with its contents unwritten, and
+    PROTOCOL.md calls this state durable. The temporary file is also removed on
+    failure so a later resume cannot find a partial state beside the real one.
+    """
     state_path = _batch_state_path(output_directory)
-    temporary = state_path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(temporary, state_path)
+    payload = (json.dumps(state, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    descriptor, temporary_name = tempfile.mkstemp(
+        dir=state_path.parent, prefix=f".{state_path.name}.", suffix=".tmp"
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, state_path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def _batch_outputs(result: Any, job_directory: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
