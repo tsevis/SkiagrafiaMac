@@ -316,15 +316,29 @@ On the Swift side `EngineProtocol.swift` went from 561 lines to 198 beside
 declarations keeping their exact visibility. `BatchModel.swift` did not split
 as proposed; see the note below on why, and what was done instead.
 
-**Two cleanups listed here were not done.** Job status is still a string
-literal rather than an enum, and the in-place mutation of job and state dicts
-in the batch path is still there. Both were listed as "in the same pass" work,
-and the pass turned out to be large enough on its own; doing them while every
-module was moving would have made the move unreviewable. They are the obvious
-next hygiene item, and unlike the rest of this phase they are contained: the
-status strings are in `adapter/batch_state.py`, `adapter/batch_outputs.py` and
-`adapter/batch_run.py`, with two different valid-value sets that an enum would
-reconcile.
+**The two cleanups listed here are now done, separately.** They were left out
+of the module move because doing them while every module was in flight would
+have made the move unreviewable.
+
+Job status is a `StrEnum` in `adapter/job_status.py`, matching the core's own
+`core.state_manager.JobStatus`, which matters because a status read back from
+the manifest is an ordinary string and has to keep comparing equal to the
+member that names it. The plan described the two literal sets as "valid-value
+sets that an enum would reconcile"; that was imprecise. They were not in
+conflict — one was every valid status, the other the three that mean finished.
+Both now derive from the same vocabulary, `TERMINAL_STATUSES` from the enum
+rather than spelled out again, because the way those drift is for a status to
+be added to one and forgotten in the other.
+
+In-place mutation is gone from the batch path. Job records are replaced through
+`_state_with_job`, and `_load_batch_state`, the run loop, its cancellation
+handler and `_batch_retry` all produce a new state rather than editing the one
+they were handed. That matters here beyond style: the same state object is
+written to the manifest and handed to events, so a job edited in place can
+change under a value an event already carries.
+
+The wire format is unchanged — `StrEnum` serialises as its value, verified by
+reading a written manifest back.
 
 ## Phase 5 — Widen the protocol to what the core already accepts
 

@@ -11,6 +11,7 @@ import tempfile
 
 from .batch_outputs import _batch_outputs_are_valid
 from .batch_triage import _batch_job_triage, _batch_triage_decisions
+from .job_status import JobStatus
 from .processing_options import _processing_options
 from .validation import (
     _DOMAIN_GUIDE_FILENAME,
@@ -172,7 +173,7 @@ def _new_batch_state(params: dict[str, Any]) -> tuple[dict[str, Any], Path]:
                 "id": job_id,
                 "sourceURL": _file_url(source),
                 "stagedSourceURL": _file_url(staged_source),
-                "status": "pending",
+                "status": JobStatus.PENDING,
                 "message": "Awaiting local processing",
                 "layerCount": 0,
                 "outputs": None,
@@ -219,7 +220,10 @@ def _load_batch_state(params: dict[str, Any]) -> tuple[dict[str, Any], Path]:
     _batch_knowledge_pack_path(state, output_directory)
 
     staged_root = output_directory / ".engine-input"
-    valid_statuses = {"pending", "running", "complete", "failed", "skipped"}
+    valid_statuses = {str(status) for status in JobStatus}
+    # Rebuilt rather than edited in place: the state this returns is a new
+    # value, so nothing downstream can be surprised by a job it already read.
+    restored_jobs: list[dict[str, Any]] = []
     for job in state["jobs"]:
         if not isinstance(job, dict):
             raise RuntimeError("The selected batch state contains an invalid job.")
@@ -234,13 +238,24 @@ def _load_batch_state(params: dict[str, Any]) -> tuple[dict[str, Any], Path]:
             raise RuntimeError("The selected batch state contains an unsupported job status.")
         _batch_job_triage(job, confirmed_labels)
         job_directory = output_directory / "jobs" / job_id
-        if status == "complete" and not _batch_outputs_are_valid(job.get("outputs"), job_directory):
-            job["status"] = "pending"
-            job["message"] = "Previous local outputs are unavailable; ready to process again"
-            job["layerCount"] = 0
-            job["outputs"] = None
-        elif status == "running":
-            job["status"] = "pending"
-            job["message"] = "Interrupted before completion; ready to resume"
+        if status == JobStatus.COMPLETE and not _batch_outputs_are_valid(
+            job.get("outputs"), job_directory
+        ):
+            job = {
+                **job,
+                "status": JobStatus.PENDING,
+                "message": "Previous local outputs are unavailable; ready to process again",
+                "layerCount": 0,
+                "outputs": None,
+            }
+        elif status == JobStatus.RUNNING:
+            job = {
+                **job,
+                "status": JobStatus.PENDING,
+                "message": "Interrupted before completion; ready to resume",
+            }
+        restored_jobs.append(job)
+
+    state = {**state, "jobs": restored_jobs}
     _write_batch_state(output_directory, state)
     return state, output_directory

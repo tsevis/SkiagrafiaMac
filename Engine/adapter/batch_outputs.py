@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from .job_status import JobStatus
 from .layers import _layer_metadata
 from .protocol import _emit
 from .validation import _file_url, _is_within, _path_from_file_url, _validated_output_path
@@ -63,11 +64,11 @@ def _batch_status_payload(state: dict[str, Any]) -> dict[str, Any]:
     skipped = 0
     for job in state["jobs"]:
         status = str(job["status"])
-        if status == "complete":
+        if status == JobStatus.COMPLETE:
             completed += 1
-        elif status == "failed":
+        elif status == JobStatus.FAILED:
             failed += 1
-        elif status == "skipped":
+        elif status == JobStatus.SKIPPED:
             skipped += 1
         jobs.append(
             {

@@ -14,6 +14,7 @@ from .batch_triage import _batch_job_triage
 from .environment import _apply_native_preference_overrides, _effective_segmentation_backend, _legacy_root, _mlx_python_executable, _mlx_source_directory
 from .mlx_bridge import MLXSAM3SubprocessBridge
 from .protocol import OperationCancelled, _emit
+from .job_status import TERMINAL_STATUSES, JobStatus
 from .presets import _resolve_knowledge_pack
 from .processing_options import _interrogation_overrides, _preferences_with_options
 from .validation import (
@@ -80,6 +81,18 @@ def _batch_capabilities(
     return capabilities
 
 
+def _state_with_job(state: dict[str, Any], position: int, job: dict[str, Any]) -> dict[str, Any]:
+    """A copy of the batch state whose job at ``position`` is ``job``.
+
+    Job records are replaced rather than edited so that every value written to
+    the manifest, and every value handed to an event, is one nothing else still
+    holds a reference to.
+    """
+    jobs = list(state["jobs"])
+    jobs[position] = job
+    return {**state, "jobs": jobs}
+
+
 def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, cancel_event: threading.Event) -> None:
     legacy_root = _legacy_root()
     if not legacy_root.is_dir():
@@ -117,17 +130,22 @@ def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, c
         knowledge_pack = _resolve_knowledge_pack(state.get("presetID"), guide_path)
 
         try:
-            for index, job in enumerate(state["jobs"], start=1):
-                if job["status"] in {"complete", "failed", "skipped"}:
+            for position, job in enumerate(state["jobs"]):
+                index = position + 1
+                if job["status"] in TERMINAL_STATUSES:
                     continue
                 _check_cancelled(cancel_event)
                 staged_source = _path_from_file_url(str(job["stagedSourceURL"]), field="stagedSourceURL")
                 job_labels, job_selections = _batch_job_triage(job, confirmed_labels)
                 if not job_labels:
-                    job["status"] = "skipped"
-                    job["message"] = "Skipped by per-image human triage: all confirmed labels were excluded"
-                    job["layerCount"] = 0
-                    job["outputs"] = None
+                    job = {
+                        **job,
+                        "status": JobStatus.SKIPPED,
+                        "message": "Skipped by per-image human triage: all confirmed labels were excluded",
+                        "layerCount": 0,
+                        "outputs": None,
+                    }
+                    state = _state_with_job(state, position, job)
                     _write_batch_state(output_directory, state)
                     _emit_batch_status(
                         request_id,
@@ -138,10 +156,14 @@ def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, c
                     continue
                 job_directory = output_directory / "jobs" / job["id"]
                 job_directory.mkdir(parents=True, exist_ok=True)
-                job["status"] = "running"
-                job["message"] = f"Processing {Path(job['sourceURL']).name}"
-                job["layerCount"] = 0
-                job["outputs"] = None
+                job = {
+                    **job,
+                    "status": JobStatus.RUNNING,
+                    "message": f"Processing {Path(job['sourceURL']).name}",
+                    "layerCount": 0,
+                    "outputs": None,
+                }
+                state = _state_with_job(state, position, job)
                 _write_batch_state(output_directory, state)
                 _emit_batch_status(
                     request_id,
@@ -179,23 +201,25 @@ def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, c
                         result = orchestrator.process(staged_source, job_labels)
                     _check_cancelled(cancel_event)
                     if result.error:
-                        job["status"] = "failed"
-                        job["message"] = result.error
+                        job = {**job, "status": JobStatus.FAILED, "message": result.error}
                     else:
                         layers, outputs = _batch_outputs(result, job_directory)
-                        job["status"] = "complete"
-                        job["message"] = (
-                            f"Completed with {len(layers)} real layer{'s' if len(layers) != 1 else ''}"
-                            if layers
-                            else "Completed without usable masks"
-                        )
-                        job["layerCount"] = len(layers)
-                        job["outputs"] = outputs
+                        job = {
+                            **job,
+                            "status": JobStatus.COMPLETE,
+                            "message": (
+                                f"Completed with {len(layers)} real layer{'s' if len(layers) != 1 else ''}"
+                                if layers
+                                else "Completed without usable masks"
+                            ),
+                            "layerCount": len(layers),
+                            "outputs": outputs,
+                        }
                 except OperationCancelled:
                     raise
                 except Exception as exc:
-                    job["status"] = "failed"
-                    job["message"] = str(exc)
+                    job = {**job, "status": JobStatus.FAILED, "message": str(exc)}
+                state = _state_with_job(state, position, job)
                 _write_batch_state(output_directory, state)
                 _emit_batch_status(
                     request_id,
@@ -204,10 +228,19 @@ def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, c
                     fraction_completed=index / total,
                 )
         except OperationCancelled:
-            for job in state["jobs"]:
-                if job["status"] == "running":
-                    job["status"] = "pending"
-                    job["message"] = "Paused before completion; ready to resume"
+            state = {
+                **state,
+                "jobs": [
+                    {
+                        **job,
+                        "status": JobStatus.PENDING,
+                        "message": "Paused before completion; ready to resume",
+                    }
+                    if job["status"] == JobStatus.RUNNING
+                    else job
+                    for job in state["jobs"]
+                ],
+            }
             _write_batch_state(output_directory, state)
             raise
         finally:
@@ -269,16 +302,30 @@ def _batch_retry(request_id: str, params: dict[str, Any], cancel_event: threadin
         raise ValueError("jobIDs must not contain duplicates")
 
     jobs_by_id = {str(job["id"]): job for job in state["jobs"]}
-    unavailable = [job_id for job_id in job_ids if job_id not in jobs_by_id or jobs_by_id[job_id]["status"] != "failed"]
+    unavailable = [
+        job_id
+        for job_id in job_ids
+        if job_id not in jobs_by_id or jobs_by_id[job_id]["status"] != JobStatus.FAILED
+    ]
     if unavailable:
         raise ValueError("Each retried batch job must currently be failed")
 
-    for job_id in job_ids:
-        job = jobs_by_id[job_id]
-        job["status"] = "pending"
-        job["message"] = "Retry requested by the user"
-        job["layerCount"] = 0
-        job["outputs"] = None
+    retried = set(job_ids)
+    state = {
+        **state,
+        "jobs": [
+            {
+                **job,
+                "status": JobStatus.PENDING,
+                "message": "Retry requested by the user",
+                "layerCount": 0,
+                "outputs": None,
+            }
+            if str(job["id"]) in retried
+            else job
+            for job in state["jobs"]
+        ],
+    }
     _write_batch_state(output_directory, state)
     _emit_batch_status(
         request_id,

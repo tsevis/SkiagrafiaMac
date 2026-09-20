@@ -47,6 +47,7 @@ from adapter.batch_outputs import (
     _emit_batch_status,
 )
 from adapter.batch_run import (
+    _state_with_job,
     _batch_capabilities,
     _batch_resume,
     _batch_retry,
@@ -81,6 +82,10 @@ from adapter.environment import (
     _legacy_root,
     _mlx_python_executable,
     _mlx_source_directory,
+)
+from adapter.job_status import (
+    TERMINAL_STATUSES,
+    JobStatus,
 )
 from adapter.layers import (
     _layer_metadata,

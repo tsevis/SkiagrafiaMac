@@ -690,6 +690,51 @@ class AdapterOutputIsolationTests(unittest.TestCase):
         for item in loaded["unsupported"]:
             self.assertTrue(item["reason"], f"{item['setting']} has no reason")
 
+    def test_terminal_job_statuses_are_drawn_from_the_status_vocabulary(self) -> None:
+        """The batch path needs both 'every valid status' and 'the ones that
+        mean finished'. Spelling either as a literal set is how the two drift:
+        a status added to one and not the other reads as valid everywhere and
+        terminal nowhere."""
+        statuses = set(self.adapter.JobStatus)
+        self.assertEqual(
+            {str(status) for status in statuses},
+            {"pending", "running", "complete", "failed", "skipped"},
+        )
+        self.assertTrue(self.adapter.TERMINAL_STATUSES <= statuses)
+        self.assertEqual(
+            {str(status) for status in self.adapter.TERMINAL_STATUSES},
+            {"complete", "failed", "skipped"},
+        )
+        # Values loaded from JSON are plain strings; they must still compare.
+        self.assertIn("complete", self.adapter.TERMINAL_STATUSES)
+        self.assertNotIn("running", self.adapter.TERMINAL_STATUSES)
+
+    def test_replacing_a_job_leaves_the_state_it_was_given_untouched(self) -> None:
+        """The batch path writes its manifest and emits events from the same
+        state object. Editing a job in place means a value already handed to an
+        event can change under it; producing a new state cannot."""
+        original = {
+            "batchID": "batch-1",
+            "jobs": [
+                {"id": "a", "status": "pending", "message": ""},
+                {"id": "b", "status": "pending", "message": ""},
+            ],
+        }
+        original_jobs = original["jobs"]
+        first_job = original_jobs[0]
+
+        updated = self.adapter._state_with_job(
+            original, 0, {"id": "a", "status": "complete", "message": "done"}
+        )
+
+        self.assertEqual(updated["jobs"][0]["status"], "complete")
+        self.assertEqual(updated["jobs"][1], original_jobs[1])
+        # Nothing the caller still holds has changed.
+        self.assertIs(original["jobs"], original_jobs)
+        self.assertEqual(first_job["status"], "pending")
+        self.assertEqual(original["jobs"][0]["status"], "pending")
+        self.assertIsNot(updated["jobs"], original_jobs)
+
     def test_manual_boxes_are_converted_to_real_source_pixels(self) -> None:
         detections = self.adapter._manual_detections(
             {
