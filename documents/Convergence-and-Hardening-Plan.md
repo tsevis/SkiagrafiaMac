@@ -405,15 +405,42 @@ The work is therefore to widen the protocol to the remaining parameters first �
 a continuation of Phase 5 — and only then to read templates. Reading them is
 the small half.
 
-**The precondition is now largely met.** `processingOptions` carries
-`qualityProfile`, `interrogationProfile`, `preservePathDetail`,
-`discoverParts`, `cornerThreshold`, `speckle`, `lengthThreshold`,
-`boxThreshold` and `textThreshold`, and `outputMode` and the guide travel
-alongside it. Of `BatchTemplate`'s own fields that leaves `smoothing`,
-`vtracer_quality` and `recursion_depth` unaccounted for, and those are not
-skipped out of laziness: it was not established during this work where each of
-them lands in the pipeline, and guessing a mapping is exactly the failure the
-mapping test exists to catch. Establish that first, then read templates.
+**The precondition is met.** `processingOptions` carries `qualityProfile`,
+`interrogationProfile`, `preservePathDetail`, `discoverParts`,
+`cornerThreshold`, `speckle`, `lengthThreshold`, `boxThreshold` and
+`textThreshold`, and `outputMode` and the guide travel alongside it. The three
+remaining `BatchTemplate` fields were then traced, and none of them needs a new
+protocol field:
+
+- **`vtracer_quality` is `quality_profile` under another name.** The batch
+  wizard translates it before building its config —
+  `{"draft": "fast", "maximum": "detailed", "balanced": "balanced"}` at
+  `ui/batch/batch_view.py:379` — and passes the result as `quality_profile`.
+  What a template stores is the wizard's vocabulary for a setting
+  `processingOptions.qualityProfile` already carries. Reading a template means
+  applying that translation table, not adding a field.
+
+- **`smoothing` reaches nothing.** `BatchConfig` declares it, `BatchTemplate`
+  stores it, and `ui/single/left_panel.py:270` offers a 1–10 slider that
+  collects it at line 435. No module under `core/`, `processors/` or `models/`
+  reads it. `_worker_orchestrator` does not pass it, and the VTracer parameter
+  it would plausibly map to, `splice_threshold`, is fixed at 45 in
+  `core/factory.py:176` with no caller ever supplying the override.
+
+- **`recursion_depth` reaches nothing.** Same shape: declared in both models,
+  offered as a 1–3 slider at `ui/single/left_panel.py:267`, collected at line
+  432, and read by nothing in the pipeline. Neither `build_capabilities` nor
+  `Orchestrator` accepts such a parameter.
+
+So batch templates can be read now. Carrying `smoothing` or `recursion_depth`
+through the protocol would be carrying inert data, and doing so would create
+exactly the false impression this app avoids — that setting them changes
+something.
+
+This is also a finding about the core rather than about this adapter: two
+sliders in the Python application's Single mode can be dragged and do nothing,
+and two template fields are inert. Whether to remove them, or to wire them up,
+belongs to that project.
 
 ### 6.4 First-run model acquisition — a product decision, not a task
 
