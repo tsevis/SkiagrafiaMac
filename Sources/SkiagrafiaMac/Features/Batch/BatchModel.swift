@@ -185,7 +185,7 @@ final class BatchModel: ObservableObject {
                 selectedSourceURLs = []
                 excludedLabelsBySource = [:]
                 selectionPoliciesBySource = [:]
-                knowledgePackURL = Self.discoveredKnowledgePack(in: url)
+                knowledgePackURL = BatchGuideDiscovery.discoveredKnowledgePack(in: url)
                 confirmedLabels = []
                 selectionRequest = ""
                 batchStatus = nil
@@ -203,7 +203,7 @@ final class BatchModel: ObservableObject {
             selectedSourceURLs = Set(discovered)
             excludedLabelsBySource = [:]
             selectionPoliciesBySource = [:]
-            knowledgePackURL = Self.discoveredKnowledgePack(in: url)
+            knowledgePackURL = BatchGuideDiscovery.discoveredKnowledgePack(in: url)
             confirmedLabels = []
             selectionRequest = ""
             batchStatus = nil
@@ -239,7 +239,7 @@ final class BatchModel: ObservableObject {
                   state.inputDirectoryURL.isFileURL,
                   !state.jobs.isEmpty,
                   state.jobs.allSatisfy({ $0.sourceURL.isFileURL }),
-                  state.knowledgePackURL.map({ Self.isAccessibleLocalFile($0, within: outputDirectory) }) ?? true else {
+                  state.knowledgePackURL.map({ BatchOutputSafety.isAccessibleLocalFile($0, within: outputDirectory) }) ?? true else {
                 throw BatchRestoreError.invalidState
             }
 
@@ -291,7 +291,7 @@ final class BatchModel: ObservableObject {
 
             let jobs = state.jobs.map { job in
                 if job.status == .complete,
-                   !Self.hasAccessibleRecordedOutputs(job.outputs, within: outputDirectory) {
+                   !BatchOutputSafety.hasAccessibleRecordedOutputs(job.outputs, within: outputDirectory) {
                     return EngineBatchJob(
                         id: job.id,
                         sourceURL: job.sourceURL,
@@ -740,65 +740,9 @@ final class BatchModel: ObservableObject {
         guard let batchRoot = outputDirectoryURL else {
             return false
         }
-        return Self.isAccessibleLocalDirectory(candidate, within: batchRoot)
+        return BatchOutputSafety.isAccessibleLocalDirectory(candidate, within: batchRoot)
     }
 
-    private static func hasAccessibleRecordedOutputs(
-        _ outputs: EngineOutputMetadata?,
-        within batchRoot: URL
-    ) -> Bool {
-        guard let outputs,
-              isAccessibleLocalDirectory(outputs.outputDirectory, within: batchRoot) else {
-            return false
-        }
-        if let svgURL = outputs.svgURL,
-           !isAccessibleLocalFile(svgURL, within: outputs.outputDirectory) {
-            return false
-        }
-        return outputs.tiffURLs.allSatisfy {
-            isAccessibleLocalFile($0, within: outputs.outputDirectory)
-        }
-    }
-
-    private static func isAccessibleLocalFile(_ candidate: URL, within directory: URL) -> Bool {
-        guard candidate.isFileURL,
-              isContained(candidate, in: directory) else {
-            return false
-        }
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDirectory) && !isDirectory.boolValue
-    }
-
-    private static func isAccessibleLocalDirectory(_ candidate: URL, within batchRoot: URL) -> Bool {
-        guard candidate.isFileURL,
-              isContained(candidate, in: batchRoot) else {
-            return false
-        }
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDirectory) && isDirectory.boolValue
-    }
-
-    private static func isContained(_ candidate: URL, in root: URL) -> Bool {
-        let resolvedCandidate = candidate.resolvingSymlinksInPath().standardizedFileURL
-        let resolvedRoot = root.resolvingSymlinksInPath().standardizedFileURL
-        let rootPath = resolvedRoot.path.hasSuffix("/") ? resolvedRoot.path : resolvedRoot.path + "/"
-        return resolvedCandidate.path.hasPrefix(rootPath)
-    }
-
-    /// Mirrors the current Python workflow: a Domain Guide is opt-in only
-    /// when the reviewed folder contains its conventional local TOML file.
-    private static func discoveredKnowledgePack(in inputDirectory: URL) -> URL? {
-        let candidate = inputDirectory.appendingPathComponent("skiagrafia_guide.toml")
-        do {
-            let values = try candidate.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-            guard values.isRegularFile == true, values.isSymbolicLink != true else {
-                return nil
-            }
-            return candidate.standardizedFileURL
-        } catch {
-            return nil
-        }
-    }
 
     private func rememberRecentBatch(_ outputDirectory: URL) {
         guard outputDirectory.isFileURL else { return }
@@ -843,36 +787,3 @@ final class BatchModel: ObservableObject {
     }
 }
 
-private struct PersistedBatchState: Decodable {
-    let version: Int
-    let batchID: String
-    let inputDirectoryURL: URL
-    let outputDirectory: URL
-    let confirmedLabels: [String]
-    /// Absent for v1 manifests created before semantic requests were added.
-    let selectionRequest: String?
-    let knowledgePackURL: URL?
-    let jobs: [PersistedBatchJob]
-}
-
-private struct PersistedBatchJob: Decodable {
-    let id: String
-    let sourceURL: URL
-    let status: EngineBatchJobStatus
-    let message: String?
-    let layerCount: Int
-    let outputs: EngineOutputMetadata?
-    let excludedLabels: [String]?
-    let selectionPolicies: [BatchLabelSelectionPolicy]?
-}
-
-private enum BatchRestoreError: LocalizedError {
-    case invalidState
-
-    var errorDescription: String? {
-        switch self {
-        case .invalidState:
-            "The folder does not contain a valid native batch manifest."
-        }
-    }
-}
