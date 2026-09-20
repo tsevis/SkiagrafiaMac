@@ -1275,6 +1275,16 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
             # detection and segmentation with the strict MLX bridge. MLX
             # detections supply their own masks and manual boxes become MLX
             # geometric prompts, never an implicit SAM 2.1 call.
+            #
+            # This deliberately does not use the core's own MLX route via
+            # core.factory.build_detector(). That returns models.mlx_sam3
+            # .MLXSAM3, which answers a different contract: it degrades to
+            # GroundingDINO + SAM 2.1 whenever an MLX call fails, and its
+            # segment() delegates to that fallback unconditionally, so a manual
+            # box would never reach MLX at all. PROTOCOL.md promises the
+            # opposite on both counts. The duplication here is the price of
+            # that promise; see documents/Convergence-and-Hardening-Plan.md
+            # section 4.2.
             prefs = dict(prefs, segmentation_backend="sam2")
             capabilities = build_capabilities(
                 prefs,
@@ -1754,7 +1764,14 @@ def _batch_capabilities(
     output_directory: Path,
     selection_request: str,
 ) -> Any:
-    """Build one real local capability set, preserving explicit MLX semantics."""
+    """Build one real local capability set, preserving explicit MLX semantics.
+
+    The MLX route below goes through the adapter's strict bridge rather than
+    the core's own build_detector(), for the reason recorded at the single-image
+    construction site and in documents/Convergence-and-Hardening-Plan.md
+    section 4.2: the core's MLXSAM3 falls back to SAM 2.1, which this protocol
+    forbids.
+    """
     from core.factory import build_capabilities
     from utils.preferences import get_models_dir
 

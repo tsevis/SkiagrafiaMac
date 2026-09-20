@@ -189,54 +189,80 @@ that is currently accepted.
 
 Each item here **removes** adapter code. None of it changes the protocol.
 
-### 4.1 Security helpers
+### 4.1 Security helpers — keep local, reason recorded
 
-Replace `_is_within`, `_validated_output_path` and
-`_validate_loopback_vlm_endpoint` with `utils.security.safe_child_path`,
-`atomic_write_bytes` and `validate_loopback_url`.
+**Investigated.** The proposal was to replace `_is_within`,
+`_validated_output_path` and `_validate_loopback_vlm_endpoint` with
+`utils.security.safe_child_path`, `atomic_write_bytes` and
+`validate_loopback_url`.
 
-One constraint discovered during the audit: the adapter's preflight runs
-before any core import in some paths. Where a core import is not yet possible,
-the local helper stays and gains a comment saying why — that is the "written
-reason" Principle 2 requires.
+**Outcome: not done, deliberately.** `setupStatus` reports a missing local
+checkout as a component of its own result (`legacy-source-missing`), so the
+preflight must run when the core cannot be imported at all. Routing its
+loopback validation through the core would defeat the very check that reports
+the core is absent. `_is_within` has the same constraint: it runs during
+`batchStart`, before any core import. `_validated_output_path` alone could be
+converted, which would leave one of three helpers imported and two local —
+worse than either consistent choice.
 
-### 4.2 MLX SAM 3
+The core versions stay the reference implementation. Where behaviour must
+match, it is matched deliberately, as `_write_batch_state` now does.
 
-`core/factory.build_detector()` already selects `models.mlx_sam3.MLXSAM3` when
-the checkpoint exists, with `GroundedSAM` as the constructor-injected
-fallback. The adapter bypasses this with `MLXSAM3SubprocessBridge` (250 lines)
-plus `mlx_sam3_worker.py` (179 lines).
+### 4.2 MLX SAM 3 — the bridge stays
 
-**Work.** Establish first whether the subprocess boundary is still needed. Its
-original justification was a Python-version split; the core is now pinned to
-`>=3.13,<3.14` and the adapter launches that same interpreter. If the split is
-gone, the bridge and worker are deleted and `build_detector()` is used
-directly — removing 429 measured lines and the entire IPC surface with them.
+**Investigated.** The plan assumed the subprocess existed because of a Python
+version split, and that the split was gone. The second half is true:
+`run-development-engine.sh` launches `${legacy_root}/.venv/bin/python`, so the
+adapter already runs inside the core's own 3.13 environment, and
+`_mlx_python_executable()` hands the worker that same interpreter. The first
+half is wrong.
 
-**Guard.** Before deleting, one comparison run on the same image through both
-paths, asserting identical mask output. The bridge's IoU-selection rule for
-manual boxes (`PROTOCOL.md`, "greatest mask-to-prompt IoU") must be preserved
-or consciously moved into the core; it is the one behaviour the bridge has
-that `MLXSAM3` may not.
+**The real reason is semantic, and it is load-bearing.** The core's
+`models/mlx_sam3.MLXSAM3` and the adapter's bridge implement different
+contracts:
 
-### 4.3 Batch execution
+| | core `MLXSAM3` | adapter bridge |
+|---|---|---|
+| MLX failure | sets `_failed`, warns, returns GroundingDINO + SAM 2.1 results | raises |
+| `segment()` for a manual box | `return self.fallback.segment(...)` — always SAM 2.1, never MLX | native MLX geometric prompt |
 
-The adapter's batch half (roughly `skiagrafia_engine.py:1359–2008`) is a
-sequential state machine over `native-batch-state.json`. The core has
-`BatchRunner` (`ProcessPoolExecutor`, `max_workers`), `StateManager` (SQLite,
-JSON records since the core's own `9efdbdd`), and `batch_session`
-(`load_resumable_batch`).
+`PROTOCOL.md` states that a selected MLX backend is "never replaced by
+fabricated data, an implicit SAM 2.1 run, or a non-MLX substitute for a
+manually prompted geometric box". Calling `build_detector()` would violate
+both halves of that sentence: silently on a failed MLX call, and on every
+manual box unconditionally.
 
-**Work.** Port the native batch onto `BatchRunner`, keeping the protocol's
-`batchStatus` shape unchanged so the Swift side is untouched. `BatchConfig`
-already carries `labels_by_image` and `selections_by_image`, which map exactly
-onto the protocol's triage decisions and selection policies.
+**Outcome: the bridge is kept.** The duplication is real but it is not
+redundancy — it is the only implementation of the contract the native app
+publishes. Deleting it would be a behaviour regression disguised as cleanup.
 
-**Gain.** Parallel batch processing, and the removal of the adapter's
-duplicated state machine.
+The existing test `test_mlx_bridge_sends_a_native_geometric_prompt_for_manual_boxes`
+already pins the half that matters most, asserting the SAM 2.1 owner's
+`segment` is never called. No new test is added: the rest of the property is
+the absence of fallback code, and a comment at the construction site is a
+better guard against a future "simplification" than a test asserting that
+something does not exist.
 
-**Risk.** Highest of any phase. It is last in this group deliberately, and it
-must not start before Phase 2 gives the seam tests.
+**If the duplication is to go**, it goes by giving the core a strict mode and a
+real MLX `segment()`, then deleting the bridge — work in the sibling checkout,
+which this plan holds out of scope.
+
+### 4.3 Batch execution — blocked
+
+**Investigated.** The port onto `core/batch_runner.BatchRunner` is still the
+right shape: `BatchConfig` already carries `labels_by_image` and
+`selections_by_image`, which map onto the protocol's triage decisions and
+selection policies, and it brings `max_workers` with it.
+
+**Blocked, on a condition outside this repository.** On `main`,
+`core/state_manager.py` imports `sqlitedict`, which stores records as pickles.
+The adapter's own `native-batch-state.json` is plain JSON. Porting onto
+`BatchRunner` as `main` stands today would replace a JSON state store with a
+pickle-based one — a security regression, not a convergence.
+
+The fix already exists on the sibling checkout's unmerged branch
+`chore/health-and-safety-pass` as `fix: store batch state as JSON in SQLite
+instead of pickles`. This phase resumes once that reaches `main`.
 
 ### 4.4 Structural split
 
@@ -343,6 +369,13 @@ Phases 1 → 2 → 3 are prerequisites and run in order. Phase 4 must not begin
 before Phase 2 lands, because it is the phase most likely to need the tests
 Phase 2 creates. Phases 5 and 6 are independent of each other and of 4.3, and
 can be reordered by whatever the app needs next.
+
+Phase 4 has since been investigated and largely answered in the negative: its
+premise was that the adapter duplicates the core and the duplicates can be
+deleted. Two of its three convergence items turned out to be deliberate and
+necessary, and the third is blocked on the sibling checkout. What remains of
+Phase 4 is 4.4, which is hygiene rather than convergence. Phase 5 is now the
+phase that adds capability, and nothing in it depends on 4.4.
 
 No calendar estimate is given here. The audit measured the code; it did not
 measure how long anyone takes to change it, and a number written without that
