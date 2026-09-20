@@ -301,24 +301,30 @@ If the duplication is ever to go, it goes the same way as 4.2: by giving the
 core a strict mode and per-job output directories, then using it. That is work
 in the sibling checkout, which this plan holds out of scope.
 
-### 4.4 Structural split
+### 4.4 Structural split — done, except the two cleanups inside it
 
-The refactors above make `skiagrafia_engine.py` smaller but not small enough;
-it is 2.117 lines against an 800-line ceiling, with functions of 149, 147, 104
-and 101 lines and one five-level nesting in `_run_batch`. Split into an
-`Engine/adapter/` package along the responsibility boundaries the file already
-has: protocol envelope, validation, environment resolution, setup preflight
-(core/VLM/MLX), scan, process, batch triage, batch state, batch outputs, batch
-run — with `skiagrafia_engine.py` reduced to an entry point.
+`skiagrafia_engine.py` was 2.163 lines against an 800-line ceiling. It is now a
+439-line entry point over an `Engine/adapter/` package of twelve modules
+running 59 to 334 lines, split along the responsibility boundaries the single
+file already had. The split was mechanical and checked as such: module
+dependencies were computed from actual AST references and form a directed
+acyclic graph, and the set of module-level names before and after is identical
+apart from one addition.
 
-On the Swift side: `BatchModel.swift` (857) splits into model, folder import,
-label triage, output safety, and recent history; `EngineProtocol.swift` (561)
-splits into requests, events, setup status, and wire envelope.
+On the Swift side `EngineProtocol.swift` went from 561 lines to 198 beside
+`EngineRequests`, `EngineEvents` and `EngineSetupStatus`, with all 191
+declarations keeping their exact visibility. `BatchModel.swift` did not split
+as proposed; see the note below on why, and what was done instead.
 
-Job status and segmentation backend become enums in the same pass — the status
-string appears 26 times with two different valid-value sets
-(`skiagrafia_engine.py:1696` vs `:1839`). In-place mutation of job and state
-dicts is replaced with new-value returns as each site is touched.
+**Two cleanups listed here were not done.** Job status is still a string
+literal rather than an enum, and the in-place mutation of job and state dicts
+in the batch path is still there. Both were listed as "in the same pass" work,
+and the pass turned out to be large enough on its own; doing them while every
+module was moving would have made the move unreviewable. They are the obvious
+next hygiene item, and unlike the rest of this phase they are contained: the
+status strings are in `adapter/batch_state.py`, `adapter/batch_outputs.py` and
+`adapter/batch_run.py`, with two different valid-value sets that an enum would
+reconcile.
 
 ## Phase 5 — Widen the protocol to what the core already accepts
 
@@ -391,56 +397,30 @@ was visible and unreachable. It is now a Settings choice in the same shape as
 the segmentation backend: a per-launch override that never edits the core's
 preferences file, with the preflight reporting the effective route.
 
-### 6.3 Batch templates — blocked on protocol coverage, not on plumbing
+### 6.3 Batch templates — done
 
-`core/batch_template.BatchTemplate` carries `output_mode`, `recursion_depth`,
-`corner_threshold`, `speckle`, `smoothing`, `length_threshold`,
-`vtracer_quality`, `interrogation_profile`, `fallback_mode`, `preferred_vlm`,
-`text_reasoner_model` and `enable_tiled_fallback`. Of those the native protocol
-now carries exactly one: `output_mode`.
+This was held because `BatchTemplate` carries twelve settings and the protocol
+carried one of them, so adopting a template would have applied a fraction and
+dropped the rest silently. Phase 5's `processingOptions` closed that gap, and
+tracing the three remaining fields closed the rest of it:
 
-Adopting a template today would apply a small fraction of it and silently drop
-the rest, which is the kind of half-truth the rest of this app refuses to tell.
-The work is therefore to widen the protocol to the remaining parameters first —
-a continuation of Phase 5 — and only then to read templates. Reading them is
-the small half.
+- `vtracer_quality` is `quality_profile` in the batch wizard's vocabulary,
+  translated (`draft` to `fast`, `maximum` to `detailed`) at
+  `ui/batch/batch_view.py:379`. The adapter mirrors that table rather than
+  adding a field.
+- `smoothing` and `recursion_depth` reached nothing at all. They were declared
+  in both core models and offered as sliders, and no module under `core/`,
+  `processors/` or `models/` read either. They have since been removed from the
+  core, so there is nothing left to carry.
 
-**The precondition is met.** `processingOptions` carries `qualityProfile`,
-`interrogationProfile`, `preservePathDetail`, `discoverParts`,
-`cornerThreshold`, `speckle`, `lengthThreshold`, `boxThreshold` and
-`textThreshold`, and `outputMode` and the guide travel alongside it. The three
-remaining `BatchTemplate` fields were then traced, and none of them needs a new
-protocol field:
+A read-only `templates` method now lists what is saved in
+`~/.config/skiagrafia/templates`, and adopting one applies its labels, request,
+output mode and settings together. It never decides which images are included.
 
-- **`vtracer_quality` is `quality_profile` under another name.** The batch
-  wizard translates it before building its config —
-  `{"draft": "fast", "maximum": "detailed", "balanced": "balanced"}` at
-  `ui/batch/batch_view.py:379` — and passes the result as `quality_profile`.
-  What a template stores is the wizard's vocabulary for a setting
-  `processingOptions.qualityProfile` already carries. Reading a template means
-  applying that translation table, not adding a field.
-
-- **`smoothing` reaches nothing.** `BatchConfig` declares it, `BatchTemplate`
-  stores it, and `ui/single/left_panel.py:270` offers a 1–10 slider that
-  collects it at line 435. No module under `core/`, `processors/` or `models/`
-  reads it. `_worker_orchestrator` does not pass it, and the VTracer parameter
-  it would plausibly map to, `splice_threshold`, is fixed at 45 in
-  `core/factory.py:176` with no caller ever supplying the override.
-
-- **`recursion_depth` reaches nothing.** Same shape: declared in both models,
-  offered as a 1–3 slider at `ui/single/left_panel.py:267`, collected at line
-  432, and read by nothing in the pipeline. Neither `build_capabilities` nor
-  `Orchestrator` accepts such a parameter.
-
-So batch templates can be read now. Carrying `smoothing` or `recursion_depth`
-through the protocol would be carrying inert data, and doing so would create
-exactly the false impression this app avoids — that setting them changes
-something.
-
-This is also a finding about the core rather than about this adapter: two
-sliders in the Python application's Single mode can be dragged and do nothing,
-and two template fields are inert. Whether to remove them, or to wire them up,
-belongs to that project.
+What a template can still ask for and this app does not apply — confirmed child
+parts, a guide path saved elsewhere, specific VLM model names — is reported per
+template with its reason and shown after adoption. A template applied in part,
+silently, would be worse than one not offered at all.
 
 ### 6.4 First-run model acquisition — a product decision, not a task
 
