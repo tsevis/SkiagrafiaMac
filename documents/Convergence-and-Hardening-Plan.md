@@ -405,6 +405,16 @@ The work is therefore to widen the protocol to the remaining parameters first �
 a continuation of Phase 5 — and only then to read templates. Reading them is
 the small half.
 
+**The precondition is now largely met.** `processingOptions` carries
+`qualityProfile`, `interrogationProfile`, `preservePathDetail`,
+`discoverParts`, `cornerThreshold`, `speckle`, `lengthThreshold`,
+`boxThreshold` and `textThreshold`, and `outputMode` and the guide travel
+alongside it. Of `BatchTemplate`'s own fields that leaves `smoothing`,
+`vtracer_quality` and `recursion_depth` unaccounted for, and those are not
+skipped out of laziness: it was not established during this work where each of
+them lands in the pipeline, and guessing a mapping is exactly the failure the
+mapping test exists to catch. Establish that first, then read templates.
+
 ### 6.4 First-run model acquisition — a product decision, not a task
 
 `utils/bootstrap.download_missing_weights()` and `pull_ollama_model()` download
