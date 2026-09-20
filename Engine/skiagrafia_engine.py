@@ -329,6 +329,10 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
                 working_directory=output_directory / ".mlx-sam3-worker",
                 cache_owner=capabilities.segmenter,
                 confidence=float(prefs.get("sam3_confidence", 0.2)),
+                core_directory=legacy_root,
+                localization_confidence=float(
+                    prefs.get("sam3_localization_confidence", 0.65)
+                ),
             )
             capabilities.detector = bridge
             capabilities.segmenter = bridge

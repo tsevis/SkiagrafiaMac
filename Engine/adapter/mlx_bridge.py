@@ -58,12 +58,16 @@ class MLXSAM3SubprocessBridge:
         working_directory: Path,
         cache_owner: _CacheOwner,
         confidence: float,
+        core_directory: Path,
+        localization_confidence: float,
     ) -> None:
         self._python_executable = python_executable
         self._source_directory = source_directory
         self._working_directory = working_directory
         self._cache_owner = cache_owner
         self._confidence = confidence
+        self._core_directory = core_directory
+        self._localization_confidence = localization_confidence
         self._worker: subprocess.Popen[str] | None = None
         self._diagnostics_handle: TextIO | None = None
         self._lock = threading.RLock()
@@ -80,6 +84,8 @@ class MLXSAM3SubprocessBridge:
             raise RuntimeError("The local MLX SAM 3 worker script is missing.")
         if not self._source_directory.is_dir():
             raise RuntimeError("The local MLX SAM 3 source directory is missing.")
+        if not self._core_directory.is_dir():
+            raise RuntimeError("The local Skiagrafia core directory is missing.")
         if not Path(self._python_executable).is_file():
             raise RuntimeError("The configured MLX Python 3.13 executable is missing.")
 
@@ -92,6 +98,8 @@ class MLXSAM3SubprocessBridge:
                 str(worker_script),
                 "--source-directory",
                 str(self._source_directory),
+                "--core-directory",
+                str(self._core_directory),
             ],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -151,6 +159,7 @@ class MLXSAM3SubprocessBridge:
         label: str,
         *,
         manual_box: list[float] | None = None,
+        require_presence: bool = False,
     ) -> list["DetectionResult"]:
         from models.grounded_sam import DetectionResult
 
@@ -172,6 +181,8 @@ class MLXSAM3SubprocessBridge:
                 "imagePath": str(image_path),
                 "label": label,
                 "confidence": self._confidence,
+                "localizationConfidence": self._localization_confidence,
+                "requirePresence": require_presence,
                 "outputDirectory": str(self._working_directory),
             }
             if manual_box is not None:
@@ -269,9 +280,12 @@ class MLXSAM3SubprocessBridge:
         box_threshold: float = 0.35,
         text_threshold: float = 0.25,
     ) -> list["DetectionResult"]:
+        # Parts are the model's own suggestions, so SAM 3's presence veto stays
+        # in force for them; models.sam3_scoring says why a confirmed label
+        # does not get it.
         del box_threshold, text_threshold
         with self._lock:
-            return self._detect(image, label)
+            return self._detect(image, label, require_presence=True)
 
     def detect_box(
         self,

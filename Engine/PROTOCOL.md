@@ -532,3 +532,21 @@ For a manual MLX prompt, a worker may return more than one actual mask. The
 adapter selects the result with the greatest mask-to-prompt IoU, using the
 model score only as a tie-breaker. No returned mask intersecting the requested
 box is an error, not a rectangular fallback.
+
+SAM 3 scores a text prompt with two heads: a probability per object query, and
+one presence scalar for the whole image saying whether the phrase describes
+anything in it. The bundled processor multiplies them, so a low presence score
+discards every query at once — on a 231-image corpus of product photographs
+that returned no layer at all for 89 of them, with correct masks behind the
+veto. The worker therefore keeps the presence rule as its primary gate and,
+only when that gate rejects an entire image for a confirmed label, keeps the
+single best-localised query instead. A label suggested by the model rather than
+confirmed by the operator sets `requirePresence`, and keeps the strict rule.
+
+This selection is not reimplemented here. The worker takes a `--core-directory`
+alongside `--source-directory` and imports `models.sam3_grounding` from the
+local core, so both applications score MLX SAM 3 identically. That is the one
+piece of the core's MLX route the adapter shares; the fallback behaviour it
+does not share is described in `skiagrafia_engine.py`. Its two thresholds come
+from the `sam3_confidence` and `sam3_localization_confidence` preferences and
+travel in the worker request as `confidence` and `localizationConfidence`.

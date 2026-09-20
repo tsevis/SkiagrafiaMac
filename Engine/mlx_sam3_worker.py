@@ -4,6 +4,13 @@
 This worker intentionally has no network transport and no fallback model. It
 loads only the locally configured MLX SAM 3 source and returns actual binary
 mask files to its parent process.
+
+It does import one module from the local core: ``models.sam3_grounding``, which
+decides which of SAM 3's grounding queries become detections. That rule is not
+duplicated here on purpose. The core's own MLX route answers a different
+contract and is kept at arm's length (see ``adapter/mlx_bridge.py``), but a
+scoring rule that drifted between the two front ends would make one image
+produce different masks depending on which application ran it.
 """
 from __future__ import annotations
 
@@ -17,8 +24,9 @@ from typing import Any
 
 
 class Worker:
-    def __init__(self, source_directory: Path) -> None:
+    def __init__(self, source_directory: Path, core_directory: Path) -> None:
         self.source_directory = source_directory.resolve()
+        self.core_directory = core_directory.resolve()
         self.checkpoint = self.source_directory / "sam3-mod-weights" / "model.safetensors"
         self.processor: Any | None = None
         self.mx: Any | None = None
@@ -32,8 +40,12 @@ class Worker:
             raise RuntimeError("The local MLX SAM 3 source directory is missing.")
         if not self.checkpoint.is_file():
             raise RuntimeError("The local MLX SAM 3 checkpoint is missing.")
+        if not self.core_directory.is_dir():
+            raise RuntimeError("The local Skiagrafia core directory is missing.")
         if str(self.source_directory) not in sys.path:
             sys.path.insert(0, str(self.source_directory))
+        if str(self.core_directory) not in sys.path:
+            sys.path.insert(0, str(self.core_directory))
 
         import mlx.core as mx
         import numpy as np
@@ -86,6 +98,39 @@ class Worker:
             raise RuntimeError("MLX SAM 3 manualBox must stay within the source image.")
         return values
 
+    def _text_masks(
+        self, request: dict[str, Any], state: Any, label: str, width: int, height: int
+    ) -> tuple[Any, Any, Any]:
+        """Score a text prompt with the local core's shared SAM 3 rule."""
+        from models.sam3_grounding import build_policy, ground_text_prompt
+
+        policy = build_policy(
+            confidence=float(request.get("confidence", 0.5)),
+            localization_confidence=float(request.get("localizationConfidence", 0.65)),
+            require_presence=bool(request.get("requirePresence", False)),
+        )
+        grounded = ground_text_prompt(self.processor, state, label, width, height, policy)
+        if grounded.rescued:
+            print(
+                f"MLX SAM 3 presence score {grounded.presence:.4f} rejected "
+                f"{label!r}; kept the best localisation instead",
+                file=sys.stderr,
+                flush=True,
+            )
+        return grounded.masks, grounded.boxes, grounded.scores
+
+    def _box_masks(
+        self, state: Any, manual_box: list[float], height: int, width: int
+    ) -> tuple[Any, Any, Any]:
+        """Score a geometric prompt, which carries no recognition question."""
+        assert self.mx is not None and self.np is not None and self.processor is not None
+        np = self.np
+        prompted = self.processor.add_geometric_prompt(box=manual_box, label=True, state=state)
+        self.mx.eval(prompted)
+        masks = np.asarray(prompted["masks"])
+        masks = (masks.reshape(-1, height, width) > 0).astype(np.uint8) * 255
+        return masks, np.asarray(prompted["boxes"]), np.asarray(prompted["scores"])
+
     def detect(self, request: dict[str, Any]) -> list[dict[str, Any]]:
         self._load()
         assert self.processor is not None and self.mx is not None
@@ -113,21 +158,30 @@ class Worker:
         self.mx.eval(state)
         self.processor.reset_all_prompts(state)
         if manual_box is None:
-            prompted = self.processor.set_text_prompt(label, state)
+            masks, boxes, scores = self._text_masks(request, state, label, width, height)
         else:
-            prompted = self.processor.add_geometric_prompt(
-                box=manual_box,
-                label=True,
-                state=state,
-            )
-        self.mx.eval(prompted)
+            masks, boxes, scores = self._box_masks(state, manual_box, height, width)
 
-        masks = np.asarray(prompted["masks"])
-        boxes = np.asarray(prompted["boxes"])
-        scores = np.asarray(prompted["scores"])
+        return self._records(
+            masks, boxes, scores, request_id, output_directory, height, width
+        )
+
+    def _records(
+        self,
+        masks: Any,
+        boxes: Any,
+        scores: Any,
+        request_id: str,
+        output_directory: Path,
+        height: int,
+        width: int,
+    ) -> list[dict[str, Any]]:
+        """Write each accepted mask to its own file and describe it."""
+        assert self.np is not None
+        np = self.np
         detections: list[dict[str, Any]] = []
         for index, (mask, box, score) in enumerate(zip(masks, boxes, scores)):
-            binary = (mask.reshape(height, width) > 0).astype(np.uint8) * 255
+            binary = np.asarray(mask, dtype=np.uint8).reshape(height, width)
             if not np.any(binary):
                 continue
             if np.size(box) != 4 or not np.isfinite(box).all():
@@ -156,8 +210,9 @@ class Worker:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-directory", required=True)
+    parser.add_argument("--core-directory", required=True)
     arguments = parser.parse_args()
-    worker = Worker(Path(arguments.source_directory))
+    worker = Worker(Path(arguments.source_directory), Path(arguments.core_directory))
 
     for line in sys.stdin:
         request: dict[str, Any] = {}
