@@ -261,6 +261,16 @@ something does not exist.
 real MLX `segment()`, then deleting the bridge — work in the sibling checkout,
 which this plan holds out of scope.
 
+**Corrected after the MLX presence-veto fix (2026-09-20).** The paragraph above
+describes the bridge as duplicating the core's MLX route entirely. That is no
+longer accurate, and it was the inaccuracy that hid a bug: because the worker
+had its own scoring, fixing the core alone changed nothing in a batch run
+through the adapter. One piece is now deliberately shared. The worker takes a
+`--core-directory` and imports `models.sam3_grounding`, so both front ends
+apply the same presence rule and the same bounded rescue. Everything else in
+the table above still holds — the fallback behaviour is exactly what the
+bridge does not share, and that is still the reason it exists.
+
 ### 4.3 Batch execution — investigated, and not done
 
 The external blocker cleared: `chore/health-and-safety-pass` reached `main`,
@@ -566,6 +576,13 @@ was 4.4, hygiene rather than convergence, and it is done.
 
 Phases 5 and 6 are done apart from the two items closed above. The plan has no
 remaining work in it.
+
+Re-checked on 2026-09-20 after the MLX presence-veto fix landed in both
+repositories: still true of this plan's own items, none of which that change
+reopened. It did make section 4.2 partly wrong, corrected in place there. Two
+things found since are recorded where they belong rather than as new phases
+here — `models.sam3_grounding` is now shared with the core, and typography
+validation was skipping itself silently, fixed in the sibling checkout.
 
 What comes next should come from use rather than from this document.
 

@@ -10,10 +10,18 @@ installations remain optional engine backends.
 ## Development
 
 ```bash
+swift build
 swift test
 swift run SkiagrafiaMac
 Scripts/build-app.sh
 open .build/Skiagrafia.app
+```
+
+The adapter has its own Python tests, which run on the sibling checkout's
+environment for the same reason the type check below does:
+
+```bash
+cd Engine && python3 -m pytest tests/
 ```
 
 The engine adapter is type-checked against the local core it calls. The

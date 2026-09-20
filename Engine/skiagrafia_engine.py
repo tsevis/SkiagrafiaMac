@@ -156,9 +156,16 @@ from adapter.validation import (
 def _scan_candidates(result: Any) -> list[dict[str, Any]]:
     """Protocol candidates, including the child parts the core identified.
 
-    ``discover_parts`` is on by default in the core, so a scan already knows
-    which parts belong to a parent. Dropping them left the native review step
-    unable to offer a part the local pipeline had genuinely found.
+    Dropping them left the native review step unable to offer a part the local
+    pipeline had genuinely found.
+
+    A scan only knows parts when a Domain Guide supplies them: the core fills
+    ``children_by_parent`` from ``_known_parts``, which needs both
+    ``discover_parts`` and a knowledge pack and returns nothing without one.
+    Measured on 128k.png -- no guide gives ``children: []`` for every
+    candidate, while the ``apple-the-first-50-years`` preset gives nine parts
+    for "Apple computer". Visual part discovery runs later, per candidate, on
+    the crop during ``process``.
     """
     children_by_parent = getattr(result, "children_by_parent", None) or {}
     return [
