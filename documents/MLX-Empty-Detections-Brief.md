@@ -78,6 +78,47 @@ for name in ("g4cube.png", "128k.png"):
 PY
 ```
 
+### Re-running the batch
+
+The 231-image run went through the native adapter, not the Tkinter
+application. To repeat it — send one JSON Lines request to the helper:
+
+```bash
+cd /Users/tsevis/AI/ClaudeCode/SkiagrafiaMac
+python3 -c "
+import json, pathlib, uuid
+src = pathlib.Path('/Users/tsevis/01CLIENTI/01 EXPERIMENTS/APPLE50/EVERY MAC JPG')
+images = sorted(p for p in src.iterdir() if p.suffix.lower() in {'.png', '.jpg', '.jpeg'})
+out = pathlib.Path('/tmp/every-mac-pass2')   # a NEW directory, outside the input folder
+print(json.dumps({'version':'1','id':str(uuid.uuid4()).upper(),'method':'batchStart','params':{
+  'inputDirectoryURL': src.as_uri(),
+  'sourceURLs': [p.as_uri() for p in images],
+  'confirmedLabels': ['computer'],
+  'outputDirectory': out.as_uri()}}))
+" | Engine/run-development-engine.sh > /tmp/batch-run.jsonl 2>/tmp/batch-run.err
+```
+
+It takes roughly 13 seconds per image — about 50 minutes for the full set —
+so run it detached and poll its manifest rather than waiting on the pipe:
+
+```bash
+python3 -c "
+import json, pathlib
+from collections import Counter
+s = json.loads(pathlib.Path('/tmp/every-mac-pass2/native-batch-state.json').read_text())
+c = Counter(j['status'] for j in s['jobs'])
+empty = sum(1 for j in s['jobs'] if j['layerCount'] == 0)
+print(dict(c), '| zero-layer:', empty)
+"
+```
+
+`outputDirectory` must be a new directory outside the input folder; the helper
+stages its own copies under `.engine-input/` and writes per-job results under
+`jobs/<id>/`, so the source folder is never touched. The run that produced the
+89 empty results is preserved at
+`/Users/tsevis/01CLIENTI/01 EXPERIMENTS/APPLE50/EVERY MAC SKIAGRAFIA` —
+compare against it rather than overwriting it.
+
 ### Already ruled out
 
 - **Not the label.** `computer`, `laptop`, `monitor`, `computer tower`,
