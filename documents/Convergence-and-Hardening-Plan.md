@@ -478,6 +478,25 @@ edit.
 This is a protocol and lifecycle question rather than a feature to add, and it
 is the one item here that should not be attempted without deciding that first.
 
+## A standing note on BatchModel's size
+
+`BatchModel.swift` has grown past the 800-line ceiling again, to 836, as
+Phases 5 and 6 added real settings to it. Everything that could be moved
+without cost has been: the decoded persisted-state value types, the pure URL
+containment checks, the Domain Guide lookup and the recent-folder store all
+live in their own files. What is left is methods that assign to `@Published
+private(set)` properties, and `private(set)` in Swift is scoped to the file, so
+moving any of them means widening fifteen setters and letting every view in the
+module write the model's state.
+
+That trade was refused once already and is refused again. The honest fix is not
+a file move but a design change: this class holds two responsibilities — folder
+authorization and batch restoration on one side, run configuration on the
+other — and they share no state that a second `@MainActor` model could not own
+outright. Splitting it into two models would put both files well under the
+ceiling with their encapsulation intact. That is a real piece of work with real
+risk, and it is recorded here rather than done quietly at the end of a feature.
+
 ## Test policy for this work
 
 The existing Swift suite is 628 lines, most of it encode→decode round-trips of
