@@ -16,19 +16,24 @@ struct ScanRequest: Codable, Equatable, Sendable {
     /// A bundled preset chosen instead of a folder's guide. The engine rejects
     /// a request that supplies both.
     let presetID: String?
+    /// Per-run pipeline settings. Anything unset is inherited from the Python
+    /// application's preferences, which this app never edits.
+    let processingOptions: EngineProcessingOptions
 
     init(
         sourceURL: URL,
         confirmedLabels: [String],
         selectionRequest: String = "",
         knowledgePackURL: URL? = nil,
-        presetID: String? = nil
+        presetID: String? = nil,
+        processingOptions: EngineProcessingOptions = EngineProcessingOptions()
     ) {
         self.sourceURL = sourceURL
         self.confirmedLabels = confirmedLabels
         self.selectionRequest = selectionRequest
         self.knowledgePackURL = knowledgePackURL
         self.presetID = presetID
+        self.processingOptions = processingOptions
     }
 }
 
@@ -51,6 +56,8 @@ struct ProcessRequest: Codable, Equatable, Sendable {
     let outputMode: EngineOutputMode
     /// A bundled preset chosen instead of a folder's guide.
     let presetID: String?
+    /// Per-run pipeline settings, inherited where unset.
+    let processingOptions: EngineProcessingOptions
     let outputDirectory: URL
 
     init(
@@ -61,6 +68,7 @@ struct ProcessRequest: Codable, Equatable, Sendable {
         knowledgePackURL: URL? = nil,
         outputMode: EngineOutputMode = .vectorAndBitmap,
         presetID: String? = nil,
+        processingOptions: EngineProcessingOptions = EngineProcessingOptions(),
         outputDirectory: URL
     ) {
         self.sourceURL = sourceURL
@@ -70,6 +78,7 @@ struct ProcessRequest: Codable, Equatable, Sendable {
         self.knowledgePackURL = knowledgePackURL
         self.outputMode = outputMode
         self.presetID = presetID
+        self.processingOptions = processingOptions
         self.outputDirectory = outputDirectory
     }
 }
@@ -97,6 +106,8 @@ struct BatchStartRequest: Codable, Equatable, Sendable {
     let outputMode: EngineOutputMode
     /// A bundled preset chosen instead of the reviewed folder's own guide.
     let presetID: String?
+    /// Per-run pipeline settings, frozen into the manifest with the rest.
+    let processingOptions: EngineProcessingOptions
     let outputDirectory: URL
 
     init(
@@ -108,6 +119,7 @@ struct BatchStartRequest: Codable, Equatable, Sendable {
         triageDecisions: [BatchTriageDecision] = [],
         outputMode: EngineOutputMode = .vectorAndBitmap,
         presetID: String? = nil,
+        processingOptions: EngineProcessingOptions = EngineProcessingOptions(),
         outputDirectory: URL
     ) {
         self.inputDirectoryURL = inputDirectoryURL
@@ -118,6 +130,7 @@ struct BatchStartRequest: Codable, Equatable, Sendable {
         self.triageDecisions = triageDecisions
         self.outputMode = outputMode
         self.presetID = presetID
+        self.processingOptions = processingOptions
         self.outputDirectory = outputDirectory
     }
 }

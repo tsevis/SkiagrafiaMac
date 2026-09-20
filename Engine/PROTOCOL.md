@@ -107,6 +107,7 @@ annotation or a fabricated mask.
     ],
     "knowledgePackURL": "file:///path/to/skiagrafia_guide.toml",
     "outputMode": "vector+bitmap",
+    "processingOptions": {"qualityProfile": "detailed", "speckle": 6},
     "outputDirectory": "file:///path/to/Skiagrafia/Exports/image-A6BA95F5"
   }
 }
@@ -114,6 +115,30 @@ annotation or a fabricated mask.
 
 `knowledgePackURL` follows the same rule as in `scan` and is passed to the
 existing local orchestrator, which the batch path has always done.
+
+`processingOptions` is optional and carries per-run pipeline settings. Every
+one of them already reaches the pipeline through the local core's
+`preferences.json`, which the helper never edits, so an absent or `null`
+setting keeps meaning "use whatever that file says" and a request that chooses
+nothing behaves exactly as before. An unknown setting is rejected rather than
+ignored.
+
+| setting | accepted values |
+|---|---|
+| `qualityProfile` | `fast`, `balanced`, `detailed` |
+| `interrogationProfile` | `fast`, `balanced`, `deep` |
+| `preservePathDetail` | boolean |
+| `discoverParts` | boolean |
+| `cornerThreshold` | whole number, 30–90 |
+| `speckle` | whole number, 2–20 |
+| `lengthThreshold` | number, 2.0–8.0 |
+| `boxThreshold` | number, 0.01–1.0 |
+| `textThreshold` | number, 0.01–1.0 |
+
+The profile values are the ones the core's own preferences window offers, and
+the numeric ranges are the ones `core.batch_template.BatchTemplate` documents
+for the same fields. `scan` accepts the same object; only the semantic settings
+affect it.
 
 `outputMode` is optional and is one of `vector+bitmap`, `vector`, or `bitmap`;
 it defaults to `vector+bitmap`. The core accepts it per run and keeps no
@@ -145,6 +170,7 @@ unreviewed folder path itself or fabricates a successful job.
     "selectionRequest": "Select the largest product only; exclude signage.",
     "knowledgePackURL": "file:///path/to/reviewed-images/skiagrafia_guide.toml",
     "outputMode": "vector+bitmap",
+    "processingOptions": {"qualityProfile": "balanced"},
     "triageDecisions": [
       {
         "sourceURL": "file:///path/to/reviewed-images/product-b.png",
@@ -175,8 +201,9 @@ guide path.
 
 `outputMode` follows the same rule as in `process` and is frozen into
 `native-batch-state.json` before any work begins, so a resumed batch cannot
-change what a half-finished run produces. `presetID` is frozen the same way,
-so a resume cannot swap the vocabulary a half-finished run used.
+change what a half-finished run produces. `presetID` and `processingOptions`
+are frozen the same way, so a resume cannot swap the vocabulary or finish a run
+at a different quality than it started.
 
 `triageDecisions` is optional and represents explicit human review for an
 already-selected source. Each `sourceURL` must be one of `sourceURLs`, and

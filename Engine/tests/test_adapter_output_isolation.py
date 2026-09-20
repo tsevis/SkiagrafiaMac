@@ -482,6 +482,127 @@ class AdapterOutputIsolationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "SKIAGRAFIA_ENGINE_VLM_BACKEND"):
                 self.adapter._apply_native_preference_overrides(preferences)
 
+    def test_processing_options_are_bounded_and_absent_means_inherit(self) -> None:
+        """These settings reach the pipeline today only through the Tkinter
+        application's preferences file, which this app must never edit. An
+        absent option has to keep meaning "use whatever that file says"."""
+        self.assertEqual(self.adapter._processing_options({}), {})
+
+        supplied = self.adapter._processing_options(
+            {
+                "processingOptions": {
+                    "qualityProfile": "detailed",
+                    "interrogationProfile": "deep",
+                    "preservePathDetail": False,
+                    "discoverParts": False,
+                    "cornerThreshold": 45,
+                    "speckle": 6,
+                    "lengthThreshold": 3.5,
+                    "boxThreshold": 0.4,
+                    "textThreshold": 0.3,
+                }
+            }
+        )
+        self.assertEqual(supplied["qualityProfile"], "detailed")
+        self.assertEqual(supplied["interrogationProfile"], "deep")
+        self.assertIs(supplied["preservePathDetail"], False)
+        self.assertIs(supplied["discoverParts"], False)
+        self.assertEqual(supplied["cornerThreshold"], 45)
+        self.assertEqual(supplied["lengthThreshold"], 3.5)
+
+        for invalid in [
+            {"qualityProfile": "maximum"},
+            {"interrogationProfile": "detailed"},
+            {"preservePathDetail": "yes"},
+            {"cornerThreshold": 5},
+            {"cornerThreshold": 200},
+            {"speckle": 0},
+            {"lengthThreshold": 99.0},
+            {"boxThreshold": 0},
+            {"textThreshold": 1.5},
+            {"qualityProfile": 3},
+        ]:
+            with self.assertRaises(ValueError, msg=f"accepted {invalid}"):
+                self.adapter._processing_options({"processingOptions": invalid})
+
+        with self.assertRaisesRegex(ValueError, "processingOptions"):
+            self.adapter._processing_options({"processingOptions": ["nope"]})
+
+    def test_a_batch_freezes_the_processing_options_it_started_with(self) -> None:
+        """A resume must not quietly finish a run at a different quality."""
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            input_directory = root / "input"
+            input_directory.mkdir()
+            source = input_directory / "product.png"
+            source.write_bytes(b"local input")
+
+            state, output_directory = self.adapter._new_batch_state(
+                {
+                    "inputDirectoryURL": input_directory.as_uri(),
+                    "sourceURLs": [source.as_uri()],
+                    "confirmedLabels": ["product"],
+                    "processingOptions": {"qualityProfile": "fast"},
+                    "outputDirectory": (root / "output").as_uri(),
+                }
+            )
+            self.assertEqual(state["processingOptions"], {"qualityProfile": "fast"})
+
+            reloaded, _ = self.adapter._load_batch_state(
+                {"outputDirectory": output_directory.as_uri()}
+            )
+            self.assertEqual(reloaded["processingOptions"], {"qualityProfile": "fast"})
+
+    def test_every_processing_option_maps_onto_a_preference_the_core_reads(self) -> None:
+        """A typo in the mapping would be silent: the option would validate,
+        land under a name nothing reads, and the run would quietly ignore it.
+        Tie the names to the core's own defaults instead."""
+        legacy_root = self.adapter._legacy_root()
+        if not legacy_root.is_dir():
+            self.fail(f"The local core checkout is required for this test: {legacy_root}")
+        sys.path.insert(0, str(legacy_root))
+        try:
+            from utils.preferences import DEFAULT_PREFERENCES
+        finally:
+            sys.path.remove(str(legacy_root))
+
+        options = {
+            "qualityProfile": "fast",
+            "interrogationProfile": "deep",
+            "preservePathDetail": False,
+            "discoverParts": False,
+            "cornerThreshold": 45,
+            "speckle": 6,
+            "lengthThreshold": 3.5,
+            "boxThreshold": 0.4,
+            "textThreshold": 0.3,
+        }
+        applied = self.adapter._preferences_with_options({}, options)
+        unknown = sorted(set(applied) - set(DEFAULT_PREFERENCES))
+        self.assertEqual(unknown, [], "these preference names are not read by the core")
+        self.assertEqual(len(applied), len(options), "an option was dropped or merged")
+        self.assertEqual(applied["quality_profile"], "fast")
+        self.assertEqual(applied["vtracer_corner_threshold"], 45)
+        self.assertEqual(applied["sam_box_threshold"], 0.4)
+
+    def test_processing_options_leave_the_core_preferences_untouched(self) -> None:
+        """The preferences dictionary belongs to the Tkinter application; a run
+        borrows it rather than owning it."""
+        original = {"quality_profile": "balanced"}
+        applied = self.adapter._preferences_with_options(original, {"qualityProfile": "fast"})
+        self.assertEqual(original, {"quality_profile": "balanced"})
+        self.assertEqual(applied["quality_profile"], "fast")
+        self.assertIs(self.adapter._preferences_with_options(original, {}), original)
+
+    def test_an_unset_processing_option_is_the_same_as_an_absent_one(self) -> None:
+        """A client that serialises its unset options as null means the same
+        thing as one that omits them. Rejecting null would make a request fail
+        for choosing nothing."""
+        options = self.adapter._processing_options(
+            {"processingOptions": {"qualityProfile": None, "speckle": 6}}
+        )
+        self.assertEqual(options, {"speckle": 6})
+
     def test_manual_boxes_are_converted_to_real_source_pixels(self) -> None:
         detections = self.adapter._manual_detections(
             {

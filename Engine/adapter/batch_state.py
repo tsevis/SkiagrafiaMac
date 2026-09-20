@@ -11,6 +11,7 @@ import tempfile
 
 from .batch_outputs import _batch_outputs_are_valid
 from .batch_triage import _batch_job_triage, _batch_triage_decisions
+from .processing_options import _processing_options
 from .validation import (
     _DOMAIN_GUIDE_FILENAME,
     _confirmed_labels,
@@ -18,8 +19,8 @@ from .validation import (
     _is_within,
     _output_directory,
     _output_mode,
-    _preset_id,
     _path_from_file_url,
+    _preset_id,
     _selection_request,
 )
 
@@ -192,6 +193,7 @@ def _new_batch_state(params: dict[str, Any]) -> tuple[dict[str, Any], Path]:
         "selectionRequest": selection_request,
         "outputMode": _output_mode(params),
         "presetID": _preset_id(params),
+        "processingOptions": _processing_options(params),
         "knowledgePackURL": knowledge_pack_url,
         "jobs": jobs,
     }

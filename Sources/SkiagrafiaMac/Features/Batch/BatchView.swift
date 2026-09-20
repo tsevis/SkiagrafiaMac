@@ -225,6 +225,11 @@ private struct BatchControlsSidebar: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
+                ProcessingOptionsControls(
+                    options: $batch.processingOptions,
+                    isDisabled: batch.phase.isWorking
+                )
+
                 Text(batch.phase.title)
                     .foregroundStyle(batch.phase.isWorking ? .secondary : .primary)
 

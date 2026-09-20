@@ -34,7 +34,10 @@ Scan candidates now carry the child parts the local core identified, and a run
 can choose whether to produce SVG, TIFF, or both. The preflight also reports
 the Domain Guide presets the local core ships; choosing one supplies that
 vocabulary in place of a folder's own guide and fills the selection request
-with the preset's wording, which remains editable. A development-only headless
+with the preset's wording, which remains editable. Output quality, semantic
+effort, child-part discovery and fine-path preservation can be chosen per run
+in either workflow; anything left on “From preferences” follows the Python
+application's settings, which this app never edits. A development-only headless
 adapter calls the existing local Python pipeline and writes its generated SVG,
 TIFF, and transparent PNG mask previews to a per-run local Application Support
 export directory. Before invoking the legacy pipeline it copies the selected

@@ -247,6 +247,11 @@ private struct ControlsSidebar: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
+                ProcessingOptionsControls(
+                    options: $workspace.processingOptions,
+                    isDisabled: workspace.phase.isWorking
+                )
+
                 Text("Confirm one or more labels, then create real local masks and exports.")
                     .foregroundStyle(.secondary)
 

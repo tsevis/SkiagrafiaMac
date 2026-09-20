@@ -15,6 +15,7 @@ from .environment import _apply_native_preference_overrides, _effective_segmenta
 from .mlx_bridge import MLXSAM3SubprocessBridge
 from .protocol import OperationCancelled, _emit
 from .presets import _resolve_knowledge_pack
+from .processing_options import _interrogation_overrides, _preferences_with_options
 from .validation import (
     _check_cancelled,
     _confirmed_labels,
@@ -29,6 +30,7 @@ def _batch_capabilities(
     prefs: dict[str, Any],
     output_directory: Path,
     selection_request: str,
+    processing_options: dict[str, Any],
 ) -> Any:
     """Build one real local capability set, preserving explicit MLX semantics.
 
@@ -48,7 +50,9 @@ def _batch_capabilities(
     if selected_backend != "mlx-sam3":
         return build_capabilities(
             prefs,
-            interrogation_overrides={"selection_request": selection_request},
+            interrogation_overrides=_interrogation_overrides(
+                selection_request, processing_options
+            ),
         )
 
     python_executable = _mlx_python_executable()
@@ -60,7 +64,9 @@ def _batch_capabilities(
     sam2_preferences = dict(prefs, segmentation_backend="sam2")
     capabilities = build_capabilities(
         sam2_preferences,
-        interrogation_overrides={"selection_request": selection_request},
+        interrogation_overrides=_interrogation_overrides(
+            selection_request, processing_options
+        ),
     )
     bridge = MLXSAM3SubprocessBridge(
         python_executable=python_executable,
@@ -90,7 +96,11 @@ def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, c
         from core.orchestrator import PIPELINE_STEPS, Orchestrator
         from utils.preferences import load_preferences
 
-        preferences = _apply_native_preference_overrides(load_preferences())
+        # The manifest froze these when the run started.
+        processing_options = state.get("processingOptions") or {}
+        preferences = _preferences_with_options(
+            _apply_native_preference_overrides(load_preferences()), processing_options
+        )
         backend_override = os.environ.get("SKIAGRAFIA_ENGINE_SEGMENTATION_BACKEND", "").strip()
         if backend_override:
             if backend_override not in {"sam2", "mlx-sam3", "auto"}:
@@ -100,6 +110,7 @@ def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, c
             preferences,
             output_directory,
             selection_request,
+            processing_options,
         )
         guide_path = _batch_knowledge_pack_path(state, output_directory)
         # The manifest froze whichever vocabulary the run started with.

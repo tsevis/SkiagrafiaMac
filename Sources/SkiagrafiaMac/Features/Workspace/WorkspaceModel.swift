@@ -20,6 +20,7 @@ final class WorkspaceModel: ObservableObject {
     @Published var labelDraft = ""
     @Published var outputMode: EngineOutputMode = .vectorAndBitmap
     @Published private(set) var selectedPresetID: String?
+    @Published var processingOptions = EngineProcessingOptions()
     @Published var isImporting = false
     @Published private(set) var hiddenLayerIDs: Set<String> = []
 
@@ -282,7 +283,8 @@ final class WorkspaceModel: ObservableObject {
             confirmedLabels: confirmedLabels,
             selectionRequest: selectionRequest,
             knowledgePackURL: selectedPresetID == nil ? knowledgePackURL : nil,
-            presetID: selectedPresetID
+            presetID: selectedPresetID,
+            processingOptions: processingOptions
         )
 
         Task { [engine] in
@@ -326,6 +328,7 @@ final class WorkspaceModel: ObservableObject {
                 knowledgePackURL: selectedPresetID == nil ? knowledgePackURL : nil,
                 outputMode: outputMode,
                 presetID: selectedPresetID,
+                processingOptions: processingOptions,
                 outputDirectory: outputDirectory
             )
             Task { [engine] in

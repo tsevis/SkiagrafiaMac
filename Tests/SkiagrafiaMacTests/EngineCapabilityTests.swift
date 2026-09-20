@@ -211,3 +211,35 @@ struct EngineVLMBackendSettingTests {
         #expect(environment["SKIAGRAFIA_ENGINE_VLM_BACKEND"] == nil)
     }
 }
+
+struct EngineProcessingOptionsTests {
+    /// Catches: unset options being sent as null. The engine reads an object
+    /// of settings, and a request that chose nothing must not arrive carrying
+    /// nine explicit nulls.
+    @Test func choosingNothingEncodesAnEmptyObject() throws {
+        let encoded = try JSONEncoder().encode(EngineProcessingOptions())
+        #expect(String(decoding: encoded, as: UTF8.self) == "{}")
+    }
+
+    /// Catches: a chosen setting being dropped, and a raw value drifting from
+    /// what the engine accepts. These strings cross a language boundary.
+    @Test func chosenSettingsSurviveEncoding() throws {
+        var options = EngineProcessingOptions()
+        options.qualityProfile = .detailed
+        options.speckle = 6
+        let object = try #require(
+            try JSONSerialization.jsonObject(with: JSONEncoder().encode(options)) as? [String: Any]
+        )
+        #expect(object.count == 2)
+        #expect(object["qualityProfile"] as? String == "detailed")
+        #expect(object["speckle"] as? Int == 6)
+    }
+
+    /// Catches: the app's ranges drifting from the ones the core documents.
+    @Test func rangesMatchTheCoreDocumentedBounds() {
+        #expect(EngineProcessingOptions.cornerThresholdRange == 30...90)
+        #expect(EngineProcessingOptions.speckleRange == 2...20)
+        #expect(EngineQualityProfile.allCases.map(\.rawValue) == ["fast", "balanced", "detailed"])
+        #expect(EngineInterrogationProfile.allCases.map(\.rawValue) == ["fast", "balanced", "deep"])
+    }
+}

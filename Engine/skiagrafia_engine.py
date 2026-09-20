@@ -108,6 +108,11 @@ from adapter.presets import (
     _available_presets,
     _resolve_knowledge_pack,
 )
+from adapter.processing_options import (
+    _interrogation_overrides,
+    _preferences_with_options,
+    _processing_options,
+)
 from adapter.protocol import (
     OperationCancelled,
     PROTOCOL_VERSION,
@@ -164,6 +169,7 @@ def _scan(request_id: str, params: dict[str, Any], cancel_event: threading.Event
     confirmed_labels = _confirmed_labels(params)
     selection_request = _selection_request(params)
     preset_id = _preset_id(params)
+    processing_options = _processing_options(params)
     knowledge_pack_path = _source_knowledge_pack(params, source_path)
     _check_cancelled(cancel_event)
 
@@ -182,8 +188,10 @@ def _scan(request_id: str, params: dict[str, Any], cancel_event: threading.Event
 
         _emit(request_id, "progress", "Preparing local semantic scan", fraction_completed=0.2)
         settings = build_interrogation_settings(
-            _apply_native_preference_overrides(load_preferences()),
-            overrides={"selection_request": selection_request},
+            _preferences_with_options(
+                _apply_native_preference_overrides(load_preferences()), processing_options
+            ),
+            overrides=_interrogation_overrides(selection_request, processing_options),
         )
         interrogator = GuidedInterrogator(settings)
         knowledge_pack = _resolve_knowledge_pack(preset_id, knowledge_pack_path)
@@ -223,6 +231,7 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
         image_height=int(source_image.shape[0]),
     )
     preset_id = _preset_id(params)
+    processing_options = _processing_options(params)
     knowledge_pack_path = _source_knowledge_pack(params, source_path)
     output_directory = _output_directory(params)
     staged_source = _stage_source_for_pipeline(source_path, output_directory)
@@ -241,7 +250,9 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
         from core.orchestrator import PIPELINE_STEPS, Orchestrator
         from utils.preferences import get_models_dir, load_preferences
 
-        prefs = _apply_native_preference_overrides(load_preferences())
+        prefs = _preferences_with_options(
+            _apply_native_preference_overrides(load_preferences()), processing_options
+        )
         # The sibling core is locked to Python 3.13. SAM 2.1 remains an
         # explicit local override; MLX SAM 3 is routed through a strict local
         # worker without editing the core's preferences.
@@ -298,7 +309,9 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
             prefs = dict(prefs, segmentation_backend="sam2")
             capabilities = build_capabilities(
                 prefs,
-                interrogation_overrides={"selection_request": selection_request},
+                interrogation_overrides=_interrogation_overrides(
+                    selection_request, processing_options
+                ),
             )
             bridge = MLXSAM3SubprocessBridge(
                 python_executable=python_executable,
@@ -312,7 +325,9 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
         else:
             capabilities = build_capabilities(
                 prefs,
-                interrogation_overrides={"selection_request": selection_request},
+                interrogation_overrides=_interrogation_overrides(
+                    selection_request, processing_options
+                ),
             )
         _check_cancelled(cancel_event)
         orchestrator = Orchestrator(

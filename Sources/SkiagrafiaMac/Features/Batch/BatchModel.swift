@@ -15,6 +15,7 @@ final class BatchModel: ObservableObject {
     @Published var labelDraft = ""
     @Published var outputMode: EngineOutputMode = .vectorAndBitmap
     @Published private(set) var selectedPresetID: String?
+    @Published var processingOptions = EngineProcessingOptions()
     @Published var isImportingFolder = false
     @Published var isRestoringBatch = false
     @Published private(set) var phase: BatchPhase = .empty
@@ -536,6 +537,7 @@ final class BatchModel: ObservableObject {
                     triageDecisions: batchTriageDecisions,
                     outputMode: outputMode,
                     presetID: selectedPresetID,
+                    processingOptions: processingOptions,
                     outputDirectory: outputDirectory
                 ),
                 message: "Staging reviewed local images"
