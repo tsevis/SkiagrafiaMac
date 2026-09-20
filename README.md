@@ -16,16 +16,18 @@ Scripts/build-app.sh
 open .build/Skiagrafia.app
 ```
 
-The engine adapter is type-checked against the local core it calls:
+The engine adapter is type-checked against the local core it calls. The
+checker comes from the sibling checkout's existing environment, the same one
+the helper itself runs on, rather than from a separate global install:
 
 ```bash
-cd Engine && pyright
+cd Engine && ../../skiagrafia/.venv/bin/pyright
 ```
 
-`Engine/pyrightconfig.json` puts the sibling `skiagrafia` checkout on the
-import path, because that is where the adapter resolves the core at run time.
-The check therefore needs that checkout present, which is the same condition
-the helper itself has.
+`Engine/pyrightconfig.json` puts that checkout on the import path, because it
+is where the adapter resolves the core at run time. The check therefore needs
+the sibling checkout and its locked environment present, which is the same
+condition `run-development-engine.sh` already has.
 
 `Scripts/build-app.sh` ad-hoc signs the finished local development bundle after
 assembling it, copies the development JSON-Lines helper into
