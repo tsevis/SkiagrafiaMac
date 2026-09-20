@@ -1,0 +1,270 @@
+"""Batch capability construction and sequential job execution."""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+import contextlib
+import os
+import sys
+import threading
+
+from .batch_outputs import _batch_outputs, _batch_status_payload, _emit_batch_status
+from .batch_state import _batch_knowledge_pack_path, _load_batch_state, _new_batch_state, _write_batch_state
+from .batch_triage import _batch_job_triage
+from .environment import _apply_native_preference_overrides, _effective_segmentation_backend, _legacy_root, _mlx_python_executable, _mlx_source_directory
+from .mlx_bridge import MLXSAM3SubprocessBridge
+from .protocol import OperationCancelled, _emit
+from .validation import _check_cancelled, _confirmed_labels, _path_from_file_url, _selection_request
+
+
+def _batch_capabilities(
+    prefs: dict[str, Any],
+    output_directory: Path,
+    selection_request: str,
+) -> Any:
+    """Build one real local capability set, preserving explicit MLX semantics.
+
+    The MLX route below goes through the adapter's strict bridge rather than
+    the core's own build_detector(), for the reason recorded at the single-image
+    construction site and in documents/Convergence-and-Hardening-Plan.md
+    section 4.2: the core's MLXSAM3 falls back to SAM 2.1, which this protocol
+    forbids.
+    """
+    from core.factory import build_capabilities
+    from utils.preferences import get_models_dir
+
+    selected_backend = _effective_segmentation_backend(
+        str(prefs.get("segmentation_backend", "auto")),
+        get_models_dir(prefs),
+    )
+    if selected_backend != "mlx-sam3":
+        return build_capabilities(
+            prefs,
+            interrogation_overrides={"selection_request": selection_request},
+        )
+
+    python_executable = _mlx_python_executable()
+    source_directory = _mlx_source_directory(get_models_dir(prefs))
+    if python_executable is None or not source_directory.is_dir():
+        raise RuntimeError("MLX SAM 3 batch processing needs a ready local Python 3.13 MLX runtime.")
+    # MLX detections return real worker masks. Batch mode has no manual boxes,
+    # so there is no route to an implicit SAM 2.1 fallback.
+    sam2_preferences = dict(prefs, segmentation_backend="sam2")
+    capabilities = build_capabilities(
+        sam2_preferences,
+        interrogation_overrides={"selection_request": selection_request},
+    )
+    bridge = MLXSAM3SubprocessBridge(
+        python_executable=python_executable,
+        source_directory=source_directory,
+        working_directory=output_directory / ".mlx-sam3-worker",
+        cache_owner=capabilities.segmenter,
+        confidence=float(prefs.get("sam3_confidence", 0.2)),
+    )
+    capabilities.detector = bridge
+    capabilities.segmenter = bridge
+    return capabilities
+
+
+def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, cancel_event: threading.Event) -> None:
+    legacy_root = _legacy_root()
+    if not legacy_root.is_dir():
+        raise RuntimeError("The local legacy Skiagrafia checkout was not found. Set SKIAGRAFIA_LEGACY_SOURCE to its directory.")
+
+    confirmed_labels = _confirmed_labels({"confirmedLabels": state["confirmedLabels"]})
+    selection_request = _selection_request({"selectionRequest": state.get("selectionRequest", "")})
+    total = len(state["jobs"])
+    if total == 0:
+        raise RuntimeError("The local batch contains no images.")
+
+    with contextlib.redirect_stdout(sys.stderr):
+        sys.path.insert(0, str(legacy_root))
+        from core.factory import build_knowledge_pack
+        from core.orchestrator import PIPELINE_STEPS, Orchestrator
+        from utils.preferences import load_preferences
+
+        preferences = _apply_native_preference_overrides(load_preferences())
+        backend_override = os.environ.get("SKIAGRAFIA_ENGINE_SEGMENTATION_BACKEND", "").strip()
+        if backend_override:
+            if backend_override not in {"sam2", "mlx-sam3", "auto"}:
+                raise ValueError("SKIAGRAFIA_ENGINE_SEGMENTATION_BACKEND must be sam2, mlx-sam3, or auto")
+            preferences["segmentation_backend"] = backend_override
+        capabilities = _batch_capabilities(
+            preferences,
+            output_directory,
+            selection_request,
+        )
+        guide_path = _batch_knowledge_pack_path(state, output_directory)
+        knowledge_pack = build_knowledge_pack(str(guide_path)) if guide_path else None
+
+        try:
+            for index, job in enumerate(state["jobs"], start=1):
+                if job["status"] in {"complete", "failed", "skipped"}:
+                    continue
+                _check_cancelled(cancel_event)
+                staged_source = _path_from_file_url(str(job["stagedSourceURL"]), field="stagedSourceURL")
+                job_labels, job_selections = _batch_job_triage(job, confirmed_labels)
+                if not job_labels:
+                    job["status"] = "skipped"
+                    job["message"] = "Skipped by per-image human triage: all confirmed labels were excluded"
+                    job["layerCount"] = 0
+                    job["outputs"] = None
+                    _write_batch_state(output_directory, state)
+                    _emit_batch_status(
+                        request_id,
+                        state,
+                        job["message"],
+                        fraction_completed=index / total,
+                    )
+                    continue
+                job_directory = output_directory / "jobs" / job["id"]
+                job_directory.mkdir(parents=True, exist_ok=True)
+                job["status"] = "running"
+                job["message"] = f"Processing {Path(job['sourceURL']).name}"
+                job["layerCount"] = 0
+                job["outputs"] = None
+                _write_batch_state(output_directory, state)
+                _emit_batch_status(
+                    request_id,
+                    state,
+                    job["message"],
+                    fraction_completed=(index - 1) / total,
+                )
+
+                def report_progress(step: int, message: str, *, job_index: int = index) -> None:
+                    _check_cancelled(cancel_event)
+                    completed_portion = (job_index - 1 + (step + 1) / max(len(PIPELINE_STEPS), 1)) / total
+                    _emit_batch_status(
+                        request_id,
+                        state,
+                        f"{Path(job['sourceURL']).name}: {message}",
+                        fraction_completed=min(completed_portion, 0.99),
+                    )
+
+                orchestrator = Orchestrator(
+                    capabilities=capabilities,
+                    output_dir=job_directory,
+                    output_mode="vector+bitmap",
+                    quality=str(preferences.get("quality_profile", "balanced")),
+                    bilateral_d=int(preferences.get("bilateral_filter_d", 9)),
+                    box_threshold=float(preferences.get("sam_box_threshold", 0.35)),
+                    text_threshold=float(preferences.get("sam_text_threshold", 0.25)),
+                    progress_callback=report_progress,
+                    knowledge_pack=knowledge_pack,
+                )
+                # The local Python core applies this policy only after it has
+                # detected real instances for the confirmed label.
+                orchestrator.set_confirmed_selections(job_selections)
+                try:
+                    with contextlib.chdir(job_directory):
+                        result = orchestrator.process(staged_source, job_labels)
+                    _check_cancelled(cancel_event)
+                    if result.error:
+                        job["status"] = "failed"
+                        job["message"] = result.error
+                    else:
+                        layers, outputs = _batch_outputs(result, job_directory)
+                        job["status"] = "complete"
+                        job["message"] = (
+                            f"Completed with {len(layers)} real layer{'s' if len(layers) != 1 else ''}"
+                            if layers
+                            else "Completed without usable masks"
+                        )
+                        job["layerCount"] = len(layers)
+                        job["outputs"] = outputs
+                except OperationCancelled:
+                    raise
+                except Exception as exc:
+                    job["status"] = "failed"
+                    job["message"] = str(exc)
+                _write_batch_state(output_directory, state)
+                _emit_batch_status(
+                    request_id,
+                    state,
+                    job["message"],
+                    fraction_completed=index / total,
+                )
+        except OperationCancelled:
+            for job in state["jobs"]:
+                if job["status"] == "running":
+                    job["status"] = "pending"
+                    job["message"] = "Paused before completion; ready to resume"
+            _write_batch_state(output_directory, state)
+            raise
+        finally:
+            detector = getattr(capabilities, "detector", None)
+            segmenter = getattr(capabilities, "segmenter", None)
+            detector_clear_cache = getattr(detector, "clear_cache", None)
+            if callable(detector_clear_cache):
+                detector_clear_cache()
+            if segmenter is not detector:
+                segmenter_clear_cache = getattr(segmenter, "clear_cache", None)
+                if callable(segmenter_clear_cache):
+                    segmenter_clear_cache()
+
+    summary = _batch_status_payload(state)
+    _emit(
+        request_id,
+        "completed",
+        (
+            f"Local batch complete: {summary['completed']} complete, "
+            f"{summary['failed']} failed, {len([job for job in summary['jobs'] if job['status'] == 'skipped'])} skipped"
+        ),
+        fraction_completed=1.0,
+        batch_status=summary,
+    )
+
+
+def _batch_start(request_id: str, params: dict[str, Any], cancel_event: threading.Event) -> None:
+    state, output_directory = _new_batch_state(params)
+    _emit_batch_status(request_id, state, "Staged local batch inputs", fraction_completed=0.0)
+    _run_batch(request_id, state, output_directory, cancel_event)
+
+
+def _batch_resume(request_id: str, params: dict[str, Any], cancel_event: threading.Event) -> None:
+    state, output_directory = _load_batch_state(params)
+    _emit_batch_status(request_id, state, "Resuming unfinished local batch images", fraction_completed=0.0)
+    if _batch_status_payload(state)["remaining"] == 0:
+        summary = _batch_status_payload(state)
+        _emit(
+            request_id,
+            "completed",
+            (
+                f"Local batch already complete: {summary['completed']} complete, "
+                f"{summary['failed']} failed, {len([job for job in summary['jobs'] if job['status'] == 'skipped'])} skipped"
+            ),
+            fraction_completed=1.0,
+            batch_status=summary,
+        )
+        return
+    _run_batch(request_id, state, output_directory, cancel_event)
+
+
+def _batch_retry(request_id: str, params: dict[str, Any], cancel_event: threading.Event) -> None:
+    state, output_directory = _load_batch_state(params)
+    raw_job_ids = params.get("jobIDs", [])
+    if not isinstance(raw_job_ids, list) or not raw_job_ids:
+        raise ValueError("jobIDs must contain one or more failed local batch jobs")
+    job_ids = [str(job_id) for job_id in raw_job_ids]
+    if len(set(job_ids)) != len(job_ids):
+        raise ValueError("jobIDs must not contain duplicates")
+
+    jobs_by_id = {str(job["id"]): job for job in state["jobs"]}
+    unavailable = [job_id for job_id in job_ids if job_id not in jobs_by_id or jobs_by_id[job_id]["status"] != "failed"]
+    if unavailable:
+        raise ValueError("Each retried batch job must currently be failed")
+
+    for job_id in job_ids:
+        job = jobs_by_id[job_id]
+        job["status"] = "pending"
+        job["message"] = "Retry requested by the user"
+        job["layerCount"] = 0
+        job["outputs"] = None
+    _write_batch_state(output_directory, state)
+    _emit_batch_status(
+        request_id,
+        state,
+        f"Retrying {len(job_ids)} failed local image{'s' if len(job_ids) != 1 else ''}",
+        fraction_completed=0.0,
+    )
+    _run_batch(request_id, state, output_directory, cancel_event)

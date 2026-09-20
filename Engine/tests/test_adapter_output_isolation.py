@@ -32,6 +32,38 @@ def _mlx_worker_module():
     return module
 
 
+def _adapter_modules():
+    """Every loaded module that makes up the adapter."""
+    return [
+        module
+        for name, module in list(sys.modules.items())
+        if name == "skiagrafia_engine" or name.startswith("adapter.")
+    ]
+
+
+def _replace_adapter_function(name, replacement):
+    """Swap a module-level function across every binding the adapter holds.
+
+    The adapter's modules import each other by name, so one function can be
+    bound in several modules at once. Replacing a single binding would leave
+    the others calling the original, and a test would silently observe nothing.
+    """
+    originals = [
+        (module, getattr(module, name))
+        for module in _adapter_modules()
+        if hasattr(module, name)
+    ]
+    assert originals, f"no adapter module binds {name}"
+    for module, _ in originals:
+        setattr(module, name, replacement)
+    return originals
+
+
+def _restore_adapter_function(name, originals):
+    for module, original in originals:
+        setattr(module, name, original)
+
+
 class AdapterOutputIsolationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -632,7 +664,7 @@ class AdapterOutputIsolationTests(unittest.TestCase):
             self.adapter._write_batch_state(output_directory, state)
 
             emitted: list[dict[str, object]] = []
-            original_emit = self.adapter._emit
+            original_emit = None
 
             def capture_emit(
                 request_id: str,
@@ -652,7 +684,7 @@ class AdapterOutputIsolationTests(unittest.TestCase):
                     }
                 )
 
-            self.adapter._emit = capture_emit
+            original_emit = _replace_adapter_function("_emit", capture_emit)
             try:
                 self.adapter._batch_resume(
                     "3C7739BE-35E3-4CE5-B88A-9E79E42D4155",
@@ -660,7 +692,7 @@ class AdapterOutputIsolationTests(unittest.TestCase):
                     threading.Event(),
                 )
             finally:
-                self.adapter._emit = original_emit
+                _restore_adapter_function("_emit", original_emit)
 
             terminal = emitted[-1]
             self.assertEqual(terminal["kind"], "completed")
@@ -688,10 +720,12 @@ class AdapterOutputIsolationTests(unittest.TestCase):
             self.adapter._write_batch_state(output_directory, state)
 
             received_states: list[dict[str, object]] = []
-            original_emit = self.adapter._emit
-            original_run_batch = self.adapter._run_batch
-            self.adapter._emit = lambda *args, **kwargs: None
-            self.adapter._run_batch = lambda _request_id, received_state, _directory, _cancel: received_states.append(received_state)
+            original_emit = None
+            original_emit = _replace_adapter_function("_emit", lambda *args, **kwargs: None)
+            original_run_batch = _replace_adapter_function(
+                "_run_batch",
+                lambda _request_id, received_state, _directory, _cancel: received_states.append(received_state),
+            )
             try:
                 self.adapter._batch_retry(
                     "45A7624E-CA01-4355-8F2A-929B441592B2",
@@ -699,8 +733,8 @@ class AdapterOutputIsolationTests(unittest.TestCase):
                     threading.Event(),
                 )
             finally:
-                self.adapter._emit = original_emit
-                self.adapter._run_batch = original_run_batch
+                _restore_adapter_function("_emit", original_emit)
+                _restore_adapter_function("_run_batch", original_run_batch)
 
             self.assertEqual(len(received_states), 1)
             retried_job = received_states[0]["jobs"][0]
