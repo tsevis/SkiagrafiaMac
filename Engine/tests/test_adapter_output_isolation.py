@@ -421,6 +421,51 @@ class AdapterOutputIsolationTests(unittest.TestCase):
             )
             self.assertEqual(reloaded["outputMode"], "vector")
 
+    def test_a_preset_and_a_folder_guide_are_mutually_exclusive(self) -> None:
+        """Both supply a Domain Guide. Accepting both would leave which one won
+        to import order rather than to the person who chose them."""
+        self.assertIsNone(self.adapter._preset_id({}))
+        self.assertEqual(
+            self.adapter._preset_id({"presetID": "apple-the-first-50-years"}),
+            "apple-the-first-50-years",
+        )
+        with self.assertRaisesRegex(ValueError, "presetID"):
+            self.adapter._preset_id({"presetID": ""})
+        with self.assertRaisesRegex(ValueError, "presetID"):
+            self.adapter._preset_id({"presetID": 7})
+        with self.assertRaisesRegex(ValueError, "not both"):
+            self.adapter._preset_id(
+                {
+                    "presetID": "apple-the-first-50-years",
+                    "knowledgePackURL": "file:///tmp/shoot/skiagrafia_guide.toml",
+                }
+            )
+
+    def test_a_batch_freezes_the_preset_it_started_with(self) -> None:
+        """A resume must not swap the vocabulary a half-finished run used."""
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            input_directory = root / "input"
+            input_directory.mkdir()
+            source = input_directory / "product.png"
+            source.write_bytes(b"local input")
+
+            state, output_directory = self.adapter._new_batch_state(
+                {
+                    "inputDirectoryURL": input_directory.as_uri(),
+                    "sourceURLs": [source.as_uri()],
+                    "confirmedLabels": ["product"],
+                    "presetID": "apple-the-first-50-years",
+                    "outputDirectory": (root / "output").as_uri(),
+                }
+            )
+            self.assertEqual(state["presetID"], "apple-the-first-50-years")
+
+            reloaded, _ = self.adapter._load_batch_state(
+                {"outputDirectory": output_directory.as_uri()}
+            )
+            self.assertEqual(reloaded["presetID"], "apple-the-first-50-years")
+
     def test_manual_boxes_are_converted_to_real_source_pixels(self) -> None:
         detections = self.adapter._manual_detections(
             {

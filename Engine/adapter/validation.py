@@ -243,3 +243,21 @@ def _output_mode(params: dict[str, Any]) -> str:
     if not isinstance(raw_mode, str) or raw_mode not in _OUTPUT_MODES:
         raise ValueError(f"outputMode must be one of {', '.join(_OUTPUT_MODES)}")
     return raw_mode
+
+
+def _preset_id(params: dict[str, Any]) -> str | None:
+    """Validate an optional bundled preset choice.
+
+    A preset and a folder's Domain Guide both supply a vocabulary, so accepting
+    both would leave which one wins to import order rather than to the person
+    who chose them. The identifier itself is resolved by the core, which owns
+    the list of presets it ships.
+    """
+    raw_id = params.get("presetID")
+    if raw_id is None:
+        return None
+    if not isinstance(raw_id, str) or not raw_id.strip():
+        raise ValueError("presetID must be a non-empty preset identifier")
+    if params.get("knowledgePackURL") is not None:
+        raise ValueError("Supply presetID or knowledgePackURL, not both")
+    return raw_id.strip()

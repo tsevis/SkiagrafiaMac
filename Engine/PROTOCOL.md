@@ -59,6 +59,12 @@ not masks or implied confirmed labels.
 }
 ```
 
+`presetID` is optional and names a Domain Guide the local core ships. It is
+mutually exclusive with `knowledgePackURL`: both supply a vocabulary, so a
+request carrying both is rejected rather than resolved by precedence. The
+helper does not interpret the identifier; the core owns the list of presets it
+ships and rejects any other.
+
 `knowledgePackURL` is optional. It must be the conventional
 `skiagrafia_guide.toml` sitting in the same directory as `sourceURL`; the
 helper validates both before any local ML work. It supplies canonical names,
@@ -169,7 +175,8 @@ guide path.
 
 `outputMode` follows the same rule as in `process` and is frozen into
 `native-batch-state.json` before any work begins, so a resumed batch cannot
-change what a half-finished run produces.
+change what a half-finished run produces. `presetID` is frozen the same way,
+so a resume cannot swap the vocabulary a half-finished run used.
 
 `triageDecisions` is optional and represents explicit human review for an
 already-selected source. Each `sourceURL` must be one of `sourceURLs`, and
@@ -415,6 +422,12 @@ The terminal event for `setupStatus` contains this typed, read-only payload:
   ]
 }
 ```
+
+`presets` lists the Domain Guides the local core ships, each with its `id`,
+its own `title`, and the `selectionRequest` it suggests. The suggestion is a
+starting point for the person to read and edit, never a confirmation made on
+their behalf. It is additive in protocol v1 and may be absent or empty, which
+is also the honest answer when the core cannot be imported.
 
 `components` is additive in protocol v1. It makes the development preflight
 separate the running helper, locked Python 3.13 runtime, local model library,

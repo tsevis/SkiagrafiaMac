@@ -160,6 +160,29 @@ private struct BatchControlsSidebar: View {
                 Text("This local semantic intent is frozen into a new batch. Per-image Include/Skip and Triage decisions remain authoritative.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                if !batch.availablePresets.isEmpty {
+                    Picker(
+                        "Preset",
+                        selection: Binding(
+                            get: { batch.selectedPresetID },
+                            set: { batch.selectPreset($0) }
+                        )
+                    ) {
+                        Text("None").tag(String?.none)
+                        ForEach(batch.availablePresets) { preset in
+                            Text(preset.title).tag(String?.some(preset.id))
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .disabled(batch.phase.isWorking)
+
+                    // A preset fills the request above rather than acting
+                    // behind it, and replaces the folder's own guide.
+                    Text("A preset supplies the local core's own vocabulary and fills the request above, which you can still edit.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 HStack {
                     TextField("e.g. product", text: $batch.labelDraft)
                         .onSubmit(batch.addConfirmedLabel)

@@ -33,6 +33,15 @@ struct EngineSetupIssue: Codable, Equatable, Identifiable, Sendable {
 
 /// Read-only local readiness information. This does not download models,
 /// contact a service, or start the ML pipeline.
+/// A Domain Guide the local core ships, offered instead of a folder's own.
+struct EnginePreset: Codable, Equatable, Identifiable, Hashable, Sendable {
+    let id: String
+    let title: String
+    /// The wording the preset suggests. It is a starting point the person can
+    /// edit, never a confirmation on their behalf.
+    let selectionRequest: String
+}
+
 struct EngineSetupStatus: Codable, Equatable, Sendable {
     let isReady: Bool
     let legacySourceURL: URL?
@@ -43,6 +52,8 @@ struct EngineSetupStatus: Codable, Equatable, Sendable {
     /// Additive v1 preflight detail. Older helpers omit it, in which case the
     /// app still renders the protocol's existing issue list.
     let components: [EngineSetupComponent]
+    /// Bundled presets the local core ships. Additive in protocol v1.
+    let presets: [EnginePreset]
 
     init(
         isReady: Bool,
@@ -51,7 +62,8 @@ struct EngineSetupStatus: Codable, Equatable, Sendable {
         configuredSegmentationBackend: String?,
         effectiveSegmentationBackend: String?,
         issues: [EngineSetupIssue],
-        components: [EngineSetupComponent] = []
+        components: [EngineSetupComponent] = [],
+        presets: [EnginePreset] = []
     ) {
         self.isReady = isReady
         self.legacySourceURL = legacySourceURL
@@ -60,11 +72,12 @@ struct EngineSetupStatus: Codable, Equatable, Sendable {
         self.effectiveSegmentationBackend = effectiveSegmentationBackend
         self.issues = issues
         self.components = components
+        self.presets = presets
     }
 
     private enum CodingKeys: String, CodingKey {
         case isReady, legacySourceURL, pythonVersion, configuredSegmentationBackend
-        case effectiveSegmentationBackend, issues, components
+        case effectiveSegmentationBackend, issues, components, presets
     }
 
     init(from decoder: any Decoder) throws {
@@ -76,5 +89,6 @@ struct EngineSetupStatus: Codable, Equatable, Sendable {
         effectiveSegmentationBackend = try container.decodeIfPresent(String.self, forKey: .effectiveSegmentationBackend)
         issues = try container.decodeIfPresent([EngineSetupIssue].self, forKey: .issues) ?? []
         components = try container.decodeIfPresent([EngineSetupComponent].self, forKey: .components) ?? []
+        presets = try container.decodeIfPresent([EnginePreset].self, forKey: .presets) ?? []
     }
 }

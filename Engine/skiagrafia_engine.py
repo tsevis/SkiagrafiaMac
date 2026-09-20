@@ -103,6 +103,10 @@ from adapter.preflight_vlm import (
     _validate_loopback_vlm_endpoint,
     _vlm_component,
 )
+from adapter.presets import (
+    _available_presets,
+    _resolve_knowledge_pack,
+)
 from adapter.protocol import (
     OperationCancelled,
     PROTOCOL_VERSION,
@@ -124,6 +128,7 @@ from adapter.validation import (
     _normalised_bbox,
     _output_directory,
     _output_mode,
+    _preset_id,
     _path_from_file_url,
     _selection_request,
     _source_knowledge_pack,
@@ -157,6 +162,7 @@ def _scan(request_id: str, params: dict[str, Any], cancel_event: threading.Event
     image = _load_rgb_image(source_path)
     confirmed_labels = _confirmed_labels(params)
     selection_request = _selection_request(params)
+    preset_id = _preset_id(params)
     knowledge_pack_path = _source_knowledge_pack(params, source_path)
     _check_cancelled(cancel_event)
 
@@ -169,7 +175,7 @@ def _scan(request_id: str, params: dict[str, Any], cancel_event: threading.Event
 
     with contextlib.redirect_stdout(sys.stderr):
         sys.path.insert(0, str(legacy_root))
-        from core.factory import build_interrogation_settings, build_knowledge_pack
+        from core.factory import build_interrogation_settings
         from core.interrogation import GuidedInterrogator
         from utils.preferences import load_preferences
 
@@ -179,9 +185,7 @@ def _scan(request_id: str, params: dict[str, Any], cancel_event: threading.Event
             overrides={"selection_request": selection_request},
         )
         interrogator = GuidedInterrogator(settings)
-        knowledge_pack = (
-            build_knowledge_pack(str(knowledge_pack_path)) if knowledge_pack_path else None
-        )
+        knowledge_pack = _resolve_knowledge_pack(preset_id, knowledge_pack_path)
         result = interrogator.interrogate(
             image,
             confirmed_labels=confirmed_labels or None,
@@ -217,6 +221,7 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
         image_width=int(source_image.shape[1]),
         image_height=int(source_image.shape[0]),
     )
+    preset_id = _preset_id(params)
     knowledge_pack_path = _source_knowledge_pack(params, source_path)
     output_directory = _output_directory(params)
     staged_source = _stage_source_for_pipeline(source_path, output_directory)
@@ -231,7 +236,7 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
 
     with contextlib.redirect_stdout(sys.stderr):
         sys.path.insert(0, str(legacy_root))
-        from core.factory import build_capabilities, build_knowledge_pack
+        from core.factory import build_capabilities
         from core.orchestrator import PIPELINE_STEPS, Orchestrator
         from utils.preferences import get_models_dir, load_preferences
 
@@ -320,9 +325,7 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
             progress_callback=report_progress,
             # The batch path has always honoured a reviewed folder's guide; a
             # single image can carry the same local convention beside it.
-            knowledge_pack=(
-                build_knowledge_pack(str(knowledge_pack_path)) if knowledge_pack_path else None
-            ),
+            knowledge_pack=_resolve_knowledge_pack(preset_id, knowledge_pack_path),
         )
         # Keep legacy CWD-derived writes inside the run folder as a second
         # containment layer.  All required model paths have already been

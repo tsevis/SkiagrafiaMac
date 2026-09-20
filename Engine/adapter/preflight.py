@@ -9,6 +9,7 @@ import sys
 
 from .environment import _configured_core_preferences, _configured_models_directory, _effective_segmentation_backend, _legacy_root, _mlx_python_executable, _mlx_source_directory
 from .preflight_vlm import _vlm_component
+from .presets import _available_presets
 from .protocol import _emit, _setup_component
 from .validation import _file_url
 
@@ -319,6 +320,8 @@ def _setup_status(request_id: str) -> None:
     status = {
         "isReady": not any(issue["severity"] == "error" for issue in issues),
         "legacySourceURL": _file_url(legacy_root) if legacy_root.is_dir() else None,
+        "presets": _available_presets(),
+        "presets": _available_presets(),
         "pythonVersion": python_version,
         "configuredSegmentationBackend": configured_backend,
         "effectiveSegmentationBackend": effective_backend,

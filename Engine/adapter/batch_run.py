@@ -14,10 +14,12 @@ from .batch_triage import _batch_job_triage
 from .environment import _apply_native_preference_overrides, _effective_segmentation_backend, _legacy_root, _mlx_python_executable, _mlx_source_directory
 from .mlx_bridge import MLXSAM3SubprocessBridge
 from .protocol import OperationCancelled, _emit
+from .presets import _resolve_knowledge_pack
 from .validation import (
     _check_cancelled,
     _confirmed_labels,
     _output_mode,
+    _preset_id,
     _path_from_file_url,
     _selection_request,
 )
@@ -85,7 +87,6 @@ def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, c
 
     with contextlib.redirect_stdout(sys.stderr):
         sys.path.insert(0, str(legacy_root))
-        from core.factory import build_knowledge_pack
         from core.orchestrator import PIPELINE_STEPS, Orchestrator
         from utils.preferences import load_preferences
 
@@ -101,7 +102,8 @@ def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, c
             selection_request,
         )
         guide_path = _batch_knowledge_pack_path(state, output_directory)
-        knowledge_pack = build_knowledge_pack(str(guide_path)) if guide_path else None
+        # The manifest froze whichever vocabulary the run started with.
+        knowledge_pack = _resolve_knowledge_pack(state.get("presetID"), guide_path)
 
         try:
             for index, job in enumerate(state["jobs"], start=1):

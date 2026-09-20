@@ -129,7 +129,31 @@ private struct ControlsSidebar: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                if let guideURL = workspace.knowledgePackURL {
+
+                if !workspace.availablePresets.isEmpty {
+                    Picker(
+                        "Preset",
+                        selection: Binding(
+                            get: { workspace.selectedPresetID },
+                            set: { workspace.selectPreset($0) }
+                        )
+                    ) {
+                        Text("None").tag(String?.none)
+                        ForEach(workspace.availablePresets) { preset in
+                            Text(preset.title).tag(String?.some(preset.id))
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .disabled(workspace.phase.isWorking)
+
+                    // A preset fills the request above rather than acting
+                    // behind it, and replaces a folder's own guide.
+                    Text("A preset supplies the local core's own vocabulary and fills the request above, which you can still edit.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                if workspace.selectedPresetID == nil, let guideURL = workspace.knowledgePackURL {
                     // A Domain Guide changes what the pipeline proposes and
                     // produces, so its use is never left implicit.
                     Label(

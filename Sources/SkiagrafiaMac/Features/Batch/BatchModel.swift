@@ -14,6 +14,7 @@ final class BatchModel: ObservableObject {
     @Published private(set) var selectionRequest = ""
     @Published var labelDraft = ""
     @Published var outputMode: EngineOutputMode = .vectorAndBitmap
+    @Published private(set) var selectedPresetID: String?
     @Published var isImportingFolder = false
     @Published var isRestoringBatch = false
     @Published private(set) var phase: BatchPhase = .empty
@@ -459,6 +460,28 @@ final class BatchModel: ObservableObject {
         clearPreviousRun()
     }
 
+    /// Presets the local engine reported during its read-only preflight.
+    var availablePresets: [EnginePreset] {
+        switch engineReadiness {
+        case let .ready(status), let .needsAttention(status):
+            return status.presets
+        default:
+            return []
+        }
+    }
+
+    /// Adopt a bundled preset, or return to the folder's own guide.
+    ///
+    /// The preset's wording is placed in the selection request rather than
+    /// applied behind it, so the person can read and edit what it asks for.
+    func selectPreset(_ presetID: String?) {
+        guard !phase.isWorking else { return }
+        selectedPresetID = presetID
+        guard let presetID,
+              let preset = availablePresets.first(where: { $0.id == presetID }) else { return }
+        updateSelectionRequest(preset.selectionRequest)
+    }
+
     func refreshEngineStatus() {
         guard setupStatusRequestID == nil else { return }
         let requestID = UUID()
@@ -511,9 +534,10 @@ final class BatchModel: ObservableObject {
                     sourceURLs: selectedImageURLs,
                     confirmedLabels: confirmedLabels,
                     selectionRequest: selectionRequest,
-                    knowledgePackURL: knowledgePackURL,
+                    knowledgePackURL: selectedPresetID == nil ? knowledgePackURL : nil,
                     triageDecisions: batchTriageDecisions,
                     outputMode: outputMode,
+                    presetID: selectedPresetID,
                     outputDirectory: outputDirectory
                 ),
                 message: "Staging reviewed local images"

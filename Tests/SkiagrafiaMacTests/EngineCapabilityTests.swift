@@ -138,3 +138,43 @@ struct EngineOutputModeTests {
         #expect(request.outputMode == .vector)
     }
 }
+
+struct EnginePresetTests {
+    private func setupStatus(_ presets: String) throws -> EngineSetupStatus {
+        let line = """
+        {"version":"1","id":"7A1B2C3D-0000-1111-2222-333344445555","kind":"completed",
+         "message":"ready","setupStatus":{"isReady":true,"components":[],"issues":[]\(presets)}}
+        """
+        let event = try JSONDecoder().decode(EngineEvent.self, from: Data(line.utf8))
+        return try #require(event.setupStatus)
+    }
+
+    /// Catches: a preflight from a helper that predates presets failing to
+    /// decode. The field is additive in protocol v1.
+    @Test func aPreflightWithoutPresetsStillDecodes() throws {
+        #expect(try setupStatus("").presets.isEmpty)
+    }
+
+    /// Catches: the bundled preset the core ships never reaching the app, so a
+    /// user has to retype a vocabulary and a selection request that already
+    /// exist locally.
+    @Test func aPreflightCarriesTheBundledPresets() throws {
+        let status = try setupStatus("""
+        ,"presets":[{"id":"apple-the-first-50-years","title":"Apple — The First 50 Years",
+        "selectionRequest":"Select all clearly visible Apple products"}]
+        """)
+        #expect(status.presets.count == 1)
+        #expect(status.presets.first?.id == "apple-the-first-50-years")
+        #expect(status.presets.first?.selectionRequest.hasPrefix("Select all") == true)
+    }
+
+    /// Catches: a chosen preset being dropped on the way to the engine.
+    @Test func requestsCarryTheChosenPreset() {
+        let scan = ScanRequest(
+            sourceURL: URL(fileURLWithPath: "/tmp/shoot/product.png"),
+            confirmedLabels: [],
+            presetID: "apple-the-first-50-years"
+        )
+        #expect(scan.presetID == "apple-the-first-50-years")
+    }
+}

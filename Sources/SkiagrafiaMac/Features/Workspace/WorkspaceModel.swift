@@ -19,6 +19,7 @@ final class WorkspaceModel: ObservableObject {
     @Published private(set) var activeManualBoxLabel: String?
     @Published var labelDraft = ""
     @Published var outputMode: EngineOutputMode = .vectorAndBitmap
+    @Published private(set) var selectedPresetID: String?
     @Published var isImporting = false
     @Published private(set) var hiddenLayerIDs: Set<String> = []
 
@@ -97,6 +98,28 @@ final class WorkspaceModel: ObservableObject {
 
     func requestImageImport() {
         isImporting = true
+    }
+
+    /// Presets the local engine reported during its read-only preflight.
+    var availablePresets: [EnginePreset] {
+        switch engineReadiness {
+        case let .ready(status), let .needsAttention(status):
+            return status.presets
+        default:
+            return []
+        }
+    }
+
+    /// Adopt a bundled preset, or return to the folder's own guide.
+    ///
+    /// The preset's wording is placed in the selection request rather than
+    /// applied behind it, so the person can read and edit what it asks for.
+    func selectPreset(_ presetID: String?) {
+        guard !phase.isWorking else { return }
+        selectedPresetID = presetID
+        guard let presetID,
+              let preset = availablePresets.first(where: { $0.id == presetID }) else { return }
+        updateSelectionRequest(preset.selectionRequest)
     }
 
     func refreshEngineStatus() {
@@ -258,7 +281,8 @@ final class WorkspaceModel: ObservableObject {
             sourceURL: image.url,
             confirmedLabels: confirmedLabels,
             selectionRequest: selectionRequest,
-            knowledgePackURL: knowledgePackURL
+            knowledgePackURL: selectedPresetID == nil ? knowledgePackURL : nil,
+            presetID: selectedPresetID
         )
 
         Task { [engine] in
@@ -299,8 +323,9 @@ final class WorkspaceModel: ObservableObject {
                 confirmedLabels: confirmedLabels,
                 selectionRequest: selectionRequest,
                 manualDetections: manualDetections,
-                knowledgePackURL: knowledgePackURL,
+                knowledgePackURL: selectedPresetID == nil ? knowledgePackURL : nil,
                 outputMode: outputMode,
+                presetID: selectedPresetID,
                 outputDirectory: outputDirectory
             )
             Task { [engine] in

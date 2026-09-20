@@ -13,17 +13,22 @@ struct ScanRequest: Codable, Equatable, Sendable {
     /// The reviewed folder's conventional Domain Guide, when the user's image
     /// sits beside one. The engine validates it before any local ML work.
     let knowledgePackURL: URL?
+    /// A bundled preset chosen instead of a folder's guide. The engine rejects
+    /// a request that supplies both.
+    let presetID: String?
 
     init(
         sourceURL: URL,
         confirmedLabels: [String],
         selectionRequest: String = "",
-        knowledgePackURL: URL? = nil
+        knowledgePackURL: URL? = nil,
+        presetID: String? = nil
     ) {
         self.sourceURL = sourceURL
         self.confirmedLabels = confirmedLabels
         self.selectionRequest = selectionRequest
         self.knowledgePackURL = knowledgePackURL
+        self.presetID = presetID
     }
 }
 
@@ -44,6 +49,8 @@ struct ProcessRequest: Codable, Equatable, Sendable {
     /// What this run should produce. The core takes it per run rather than
     /// from a preference, so it travels with the request.
     let outputMode: EngineOutputMode
+    /// A bundled preset chosen instead of a folder's guide.
+    let presetID: String?
     let outputDirectory: URL
 
     init(
@@ -53,6 +60,7 @@ struct ProcessRequest: Codable, Equatable, Sendable {
         manualDetections: [ManualDetection] = [],
         knowledgePackURL: URL? = nil,
         outputMode: EngineOutputMode = .vectorAndBitmap,
+        presetID: String? = nil,
         outputDirectory: URL
     ) {
         self.sourceURL = sourceURL
@@ -61,6 +69,7 @@ struct ProcessRequest: Codable, Equatable, Sendable {
         self.manualDetections = manualDetections
         self.knowledgePackURL = knowledgePackURL
         self.outputMode = outputMode
+        self.presetID = presetID
         self.outputDirectory = outputDirectory
     }
 }
@@ -86,6 +95,8 @@ struct BatchStartRequest: Codable, Equatable, Sendable {
     /// What the batch should produce. It is frozen into the manifest with
     /// everything else, so a resume cannot change it partway through.
     let outputMode: EngineOutputMode
+    /// A bundled preset chosen instead of the reviewed folder's own guide.
+    let presetID: String?
     let outputDirectory: URL
 
     init(
@@ -96,6 +107,7 @@ struct BatchStartRequest: Codable, Equatable, Sendable {
         knowledgePackURL: URL? = nil,
         triageDecisions: [BatchTriageDecision] = [],
         outputMode: EngineOutputMode = .vectorAndBitmap,
+        presetID: String? = nil,
         outputDirectory: URL
     ) {
         self.inputDirectoryURL = inputDirectoryURL
@@ -105,6 +117,7 @@ struct BatchStartRequest: Codable, Equatable, Sendable {
         self.knowledgePackURL = knowledgePackURL
         self.triageDecisions = triageDecisions
         self.outputMode = outputMode
+        self.presetID = presetID
         self.outputDirectory = outputDirectory
     }
 }

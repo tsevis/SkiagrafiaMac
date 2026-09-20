@@ -31,7 +31,10 @@ imported image sits beside the conventional local `skiagrafia_guide.toml`, the
 workspace adopts that Domain Guide for both scanning and processing and says so
 on screen, because a guide changes what the pipeline proposes and produces.
 Scan candidates now carry the child parts the local core identified, and a run
-can choose whether to produce SVG, TIFF, or both. A development-only headless
+can choose whether to produce SVG, TIFF, or both. The preflight also reports
+the Domain Guide presets the local core ships; choosing one supplies that
+vocabulary in place of a folder's own guide and fills the selection request
+with the preset's wording, which remains editable. A development-only headless
 adapter calls the existing local Python pipeline and writes its generated SVG,
 TIFF, and transparent PNG mask previews to a per-run local Application Support
 export directory. Before invoking the legacy pipeline it copies the selected
