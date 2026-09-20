@@ -3,14 +3,24 @@ import Foundation
 /// Local-only JSON Lines client. A helper process is isolated per operation so
 /// a stalled or cancelled ML run cannot poison the next request.
 final class JSONLinesEngineClient: @unchecked Sendable, EngineClient {
+    /// How long a cooperatively cancelled helper is given to report its own
+    /// terminal event before the client terminates it.
+    static let defaultCancellationGrace: TimeInterval = 5
+
     private let helperURL: URL
     private let environment: [String: String]
+    private let cancellationGrace: TimeInterval
     private let lock = NSLock()
     private var sessions: [UUID: EngineProcessSession] = [:]
 
-    init(helperURL: URL, environment: [String: String] = [:]) {
+    init(
+        helperURL: URL,
+        environment: [String: String] = [:],
+        cancellationGrace: TimeInterval = JSONLinesEngineClient.defaultCancellationGrace
+    ) {
         self.helperURL = helperURL
         self.environment = environment
+        self.cancellationGrace = cancellationGrace
     }
 
     func setupStatus(id: UUID) -> AsyncThrowingStream<EngineEvent, Error> {
