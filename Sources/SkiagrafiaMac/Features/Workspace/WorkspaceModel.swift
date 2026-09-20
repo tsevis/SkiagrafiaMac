@@ -18,7 +18,13 @@ final class WorkspaceModel: ObservableObject {
     @Published var isImporting = false
     @Published private(set) var hiddenLayerIDs: Set<String> = []
 
+    /// The preflight is specified as read-only and must not start a model, so
+    /// a helper that has not answered by now is a fault to report rather than
+    /// something to keep waiting on.
+    static let defaultSetupStatusDeadline: TimeInterval = 30
+
     private let engineProvider: @Sendable () -> any EngineClient
+    private let setupStatusDeadline: TimeInterval
     private var activeEngine: (any EngineClient)?
     private var activeRequestID: UUID?
     private var activeOperation: ActiveOperation?
@@ -29,12 +35,20 @@ final class WorkspaceModel: ObservableObject {
         case process
     }
 
-    init(engine: any EngineClient) {
+    init(
+        engine: any EngineClient,
+        setupStatusDeadline: TimeInterval = WorkspaceModel.defaultSetupStatusDeadline
+    ) {
         engineProvider = { engine }
+        self.setupStatusDeadline = setupStatusDeadline
     }
 
-    init(engineProvider: @escaping @Sendable () -> any EngineClient) {
+    init(
+        engineProvider: @escaping @Sendable () -> any EngineClient,
+        setupStatusDeadline: TimeInterval = WorkspaceModel.defaultSetupStatusDeadline
+    ) {
         self.engineProvider = engineProvider
+        self.setupStatusDeadline = setupStatusDeadline
     }
 
     var canScan: Bool {
@@ -88,7 +102,25 @@ final class WorkspaceModel: ObservableObject {
         setupStatusRequestID = requestID
         engineReadiness = .checking
 
+        // A helper that answers nothing at all would otherwise leave the view
+        // in `.checking` with no message and no way forward.
+        let deadline = Task { [weak self, engine, setupStatusDeadline] in
+            try? await Task.sleep(nanoseconds: UInt64(setupStatusDeadline * 1_000_000_000))
+            guard !Task.isCancelled,
+                  let self,
+                  self.setupStatusRequestID == requestID else { return }
+            self.setupStatusRequestID = nil
+            engine.cancel(requestID)
+            self.engineReadiness = .unavailable(
+                """
+                The local engine preflight did not answer within \
+                \(max(1, Int(setupStatusDeadline.rounded()))) seconds.
+                """
+            )
+        }
+
         Task { [engine] in
+            defer { deadline.cancel() }
             do {
                 for try await event in engine.setupStatus(id: requestID) {
                     guard setupStatusRequestID == requestID else { return }

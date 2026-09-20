@@ -25,6 +25,7 @@ final class BatchModel: ObservableObject {
     @Published private(set) var hasRestorableAuthorizedBatch = false
 
     private let engineProvider: @Sendable () -> any EngineClient
+    private let setupStatusDeadline: TimeInterval
     private let folderAuthorizations: FolderAuthorizationStore
     private var inputFolderAccess: SecurityScopedFolderAccess?
     private var restoredBatchFolderAccess: SecurityScopedFolderAccess?
@@ -37,10 +38,12 @@ final class BatchModel: ObservableObject {
 
     init(
         engineProvider: @escaping @Sendable () -> any EngineClient,
-        folderAuthorizations: FolderAuthorizationStore = FolderAuthorizationStore()
+        folderAuthorizations: FolderAuthorizationStore = FolderAuthorizationStore(),
+        setupStatusDeadline: TimeInterval = WorkspaceModel.defaultSetupStatusDeadline
     ) {
         self.engineProvider = engineProvider
         self.folderAuthorizations = folderAuthorizations
+        self.setupStatusDeadline = setupStatusDeadline
         recentBatchOutputURLs = Self.loadRecentBatchURLs()
         hasRestorableAuthorizedBatch = folderAuthorizations.hasAuthorization(for: .lastRestoredBatchFolder)
     }
@@ -462,7 +465,25 @@ final class BatchModel: ObservableObject {
         setupStatusRequestID = requestID
         engineReadiness = .checking
 
+        // A helper that answers nothing at all would otherwise leave the view
+        // in `.checking` with no message and no way forward.
+        let deadline = Task { [weak self, engine, setupStatusDeadline] in
+            try? await Task.sleep(nanoseconds: UInt64(setupStatusDeadline * 1_000_000_000))
+            guard !Task.isCancelled,
+                  let self,
+                  self.setupStatusRequestID == requestID else { return }
+            self.setupStatusRequestID = nil
+            engine.cancel(requestID)
+            self.engineReadiness = .unavailable(
+                """
+                The local engine preflight did not answer within \
+                \(max(1, Int(setupStatusDeadline.rounded()))) seconds.
+                """
+            )
+        }
+
         Task { [engine] in
+            defer { deadline.cancel() }
             do {
                 for try await event in engine.setupStatus(id: requestID) {
                     guard setupStatusRequestID == requestID else { return }
