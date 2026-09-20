@@ -138,7 +138,8 @@ struct JSONLinesEngineClientTests {
         )
         let stream = client.setupStatus(id: id)
 
-        let endedOnItsOwn = try await withThrowingTaskGroup(of: Bool.self) { group in
+        let timedOut = "<the stream never resolved>"
+        let outcome = try await withThrowingTaskGroup(of: String.self) { group in
             group.addTask {
                 var iterator = stream.makeAsyncIterator()
                 let started = try await iterator.next()
@@ -146,18 +147,26 @@ struct JSONLinesEngineClientTests {
                 client.cancel(id)
                 // The helper never answers. The client must still resolve the
                 // stream once its cancellation grace expires.
-                while let _ = try? await iterator.next() {}
-                return true
+                do {
+                    while try await iterator.next() != nil {}
+                    return ""
+                } catch {
+                    return error.localizedDescription
+                }
             }
             group.addTask {
                 try await Task.sleep(nanoseconds: 4_000_000_000)
-                return false
+                return timedOut
             }
-            guard let first = try await group.next() else { return false }
+            guard let first = try await group.next() else { return timedOut }
             group.cancelAll()
             return first
         }
 
-        #expect(endedOnItsOwn, "The stream outlived its cancellation grace.")
+        #expect(outcome != timedOut, "The stream outlived its cancellation grace.")
+        #expect(
+            outcome.contains("did not stop when it was cancelled"),
+            "Expected the client to report terminating the helper, got: \(outcome)"
+        )
     }
 }
