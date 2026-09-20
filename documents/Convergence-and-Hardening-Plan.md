@@ -330,21 +330,73 @@ smaller gap than the table implied.
 
 ## Phase 6 — Capabilities with no native counterpart
 
-New surface, separate from everything above, ordered by value per unit of
-work.
+Two of the five are done. The other three are not larger versions of the same
+work; each is blocked by something the plan did not account for, and is
+recorded here rather than left as a proposal someone could act on.
 
-1. **Apple preset** — `core/preset_library.load_apple_preset()` returns a
-   `KnowledgePack` and a selection request. Smallest useful addition.
-2. **Batch templates** — `core/batch_template.BatchTemplate`, the
-   "Use as batch template" flow.
-3. **Managed local VLM** — `vlm_backend="local"` via `models/local_vlm.py`.
-   The adapter's preflight already inspects it; the app cannot select it.
-4. **First-run model acquisition** — `utils/bootstrap.download_missing_weights()`
-   and `pull_ollama_model()`. Today the app reports a missing model as an
-   error telling the user to install it themselves.
-5. **Layer editing** — `core/layer_editing.replace_layer_mask()` edits a layer
-   without a full re-run. Largest of the five: it needs new protocol methods
-   and `dx`/`dy`/`preview_opacity` on the layer shape.
+### 6.1 Apple preset — done
+
+`core/preset_library` ships a 200-line Apple Domain Guide and the selection
+request that goes with it. The preflight now reports the presets the core
+ships, and `scan`, `process` and `batchStart` accept a `presetID`, frozen into
+the batch manifest like everything else. A preset and a folder's guide are
+mutually exclusive: both supply a vocabulary, so a request carrying both is
+rejected rather than resolved by precedence.
+
+Choosing a preset fills the selection request with the preset's wording rather
+than applying it behind the request, so the person reads what it asks for.
+
+### 6.2 Managed local VLM — done
+
+The core builds three semantic routes and the preflight already inspected
+whichever one the Tkinter application had saved, so the managed local server
+was visible and unreachable. It is now a Settings choice in the same shape as
+the segmentation backend: a per-launch override that never edits the core's
+preferences file, with the preflight reporting the effective route.
+
+### 6.3 Batch templates — blocked on protocol coverage, not on plumbing
+
+`core/batch_template.BatchTemplate` carries `output_mode`, `recursion_depth`,
+`corner_threshold`, `speckle`, `smoothing`, `length_threshold`,
+`vtracer_quality`, `interrogation_profile`, `fallback_mode`, `preferred_vlm`,
+`text_reasoner_model` and `enable_tiled_fallback`. Of those the native protocol
+now carries exactly one: `output_mode`.
+
+Adopting a template today would apply a small fraction of it and silently drop
+the rest, which is the kind of half-truth the rest of this app refuses to tell.
+The work is therefore to widen the protocol to the remaining parameters first —
+a continuation of Phase 5 — and only then to read templates. Reading them is
+the small half.
+
+### 6.4 First-run model acquisition — a product decision, not a task
+
+`utils/bootstrap.download_missing_weights()` and `pull_ollama_model()` download
+from the network. This app states in its README that the helper "does not
+install Python, sync packages, perform source-control, or access a network on
+its own", and the protocol's first sentence is that the helper never opens a
+network listener.
+
+Adding downloads would contradict a documented invariant. That may well be the
+right thing to do, with explicit per-download consent and a clear statement of
+what is being fetched from where — but it is a decision about what this app
+promises, not a gap to close quietly. It stays unbuilt until that decision is
+made deliberately.
+
+### 6.5 Layer editing — blocked by the process-per-operation design
+
+`core/layer_editing.replace_layer_mask()` takes a live `PipelineResult`,
+mutates its layers in place, re-traces the affected ones and rewrites their
+outputs. It needs the object the pipeline produced to still be in memory.
+
+The engine is one helper process per operation: `process` emits its layers and
+the process exits, discarding the result. Supporting editing means either
+keeping a pipeline result alive across requests — a stateful session, which the
+protocol has no notion of and which the isolation guarantees were designed to
+avoid — or re-running enough of the pipeline to rebuild the result before each
+edit.
+
+This is a protocol and lifecycle question rather than a feature to add, and it
+is the one item here that should not be attempted without deciding that first.
 
 ## Test policy for this work
 
