@@ -7,7 +7,7 @@ import os
 import subprocess
 import sys
 
-from .environment import _configured_core_preferences, _configured_models_directory, _effective_segmentation_backend, _legacy_root, _mlx_python_executable, _mlx_source_directory
+from .environment import _configured_core_preferences, _configured_vlm_backend, _configured_models_directory, _effective_segmentation_backend, _legacy_root, _mlx_python_executable, _mlx_source_directory
 from .preflight_vlm import _vlm_component
 from .presets import _available_presets
 from .protocol import _emit, _setup_component
@@ -304,7 +304,12 @@ def _setup_status(request_id: str) -> None:
             )
         )
 
-    vlm_component, vlm_issues = _vlm_component(configured_preferences)
+    # Report on the backend this run will actually use, not the one the
+    # Tkinter application has saved, or the preflight would vouch for a
+    # route the native choice has replaced.
+    vlm_component, vlm_issues = _vlm_component(
+        dict(configured_preferences, vlm_backend=_configured_vlm_backend())
+    )
     components.append(vlm_component)
     issues.extend(vlm_issues)
     model_component, model_issues = _model_library_component(models_directory)

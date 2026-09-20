@@ -79,9 +79,13 @@ It also separates the semantic VLM route from segmentation: managed-local mode
 checks its existing `llama-server` and model/projector pairs without starting a
 model; Ollama and externally managed llama.cpp are checked only for a valid
 loopback endpoint and are not contacted during preflight.
-The Settings window can select `Automatic`, `SAM 2.1`, or `MLX SAM 3` for the
-development helper only. This selection does not edit the sibling Python
-checkout or `~/.config/skiagrafia/preferences.json`.
+The Settings window can select `Automatic`, `SAM 2.1`, or `MLX SAM 3` for
+segmentation, and `Automatic`, `Ollama`, `llama.cpp`, or `Managed local` for
+the semantic VLM route, for the development helper only. Both selections apply
+to this app's helper launch and do not edit the sibling Python checkout or
+`~/.config/skiagrafia/preferences.json`. `Automatic` means whatever that file
+already says. Check Local Engine reports on the route actually in use, not the
+one saved in that file.
 
 `swift run` does not assemble an `.app` resource bundle, so set
 `SKIAGRAFIA_ENGINE_HELPER` only when running that command directly. The built

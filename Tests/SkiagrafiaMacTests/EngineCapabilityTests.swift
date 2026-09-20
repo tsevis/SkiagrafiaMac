@@ -178,3 +178,36 @@ struct EnginePresetTests {
         #expect(scan.presetID == "apple-the-first-50-years")
     }
 }
+
+struct EngineVLMBackendSettingTests {
+    /// Catches: a native choice of semantic backend not reaching the helper.
+    /// The adapter never edits the Tkinter application's preferences, so the
+    /// only way to select one is a per-launch override.
+    @Test func aChosenSemanticBackendReachesTheHelper() throws {
+        let defaults = try #require(UserDefaults(suiteName: "vlm-backend-\(UUID().uuidString)"))
+        defer { defaults.removeSuite(named: defaults.description) }
+        defaults.set("local", forKey: "developmentVLMBackend")
+
+        let environment = EngineClientFactory.helperEnvironment(
+            environment: [:],
+            defaults: defaults,
+            isBundledDevelopmentHelper: false
+        )
+        #expect(environment["SKIAGRAFIA_ENGINE_VLM_BACKEND"] == "local")
+    }
+
+    /// Catches: "automatic" being sent as if it were a backend name. The
+    /// engine only knows the three the core's factory can build.
+    @Test func theAutomaticChoiceSendsNothing() throws {
+        let defaults = try #require(UserDefaults(suiteName: "vlm-auto-\(UUID().uuidString)"))
+        defer { defaults.removeSuite(named: defaults.description) }
+        defaults.set("automatic", forKey: "developmentVLMBackend")
+
+        let environment = EngineClientFactory.helperEnvironment(
+            environment: [:],
+            defaults: defaults,
+            isBundledDevelopmentHelper: false
+        )
+        #expect(environment["SKIAGRAFIA_ENGINE_VLM_BACKEND"] == nil)
+    }
+}

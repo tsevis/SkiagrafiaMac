@@ -58,17 +58,54 @@ def _configured_models_directory() -> Path:
     return Path.home() / "Library" / "Application Support" / "skiagrafia" / "models"
 
 
+# The semantic routes the core's factory knows how to build.
+_VLM_BACKENDS = ("ollama", "llamacpp", "local")
+
+
+def _native_vlm_backend_override() -> str | None:
+    """The native semantic backend choice, if one was made for this launch."""
+    configured = os.environ.get("SKIAGRAFIA_ENGINE_VLM_BACKEND", "").strip()
+    if not configured:
+        return None
+    if configured not in _VLM_BACKENDS:
+        raise ValueError(
+            f"SKIAGRAFIA_ENGINE_VLM_BACKEND must be one of {', '.join(_VLM_BACKENDS)}"
+        )
+    return configured
+
+
+def _configured_vlm_backend() -> str:
+    """The semantic backend this run will actually use."""
+    override = _native_vlm_backend_override()
+    if override is not None:
+        return override
+    return str(_configured_core_preferences().get("vlm_backend", "ollama"))
+
+
 def _apply_native_preference_overrides(prefs: dict[str, Any]) -> dict[str, Any]:
-    """Apply native-only settings without touching the sibling preferences file."""
-    native_models_directory = os.environ.get("SKIAGRAFIA_ENGINE_MODELS_DIRECTORY", "").strip()
-    if not native_models_directory:
-        return prefs
-    models_directory = Path(native_models_directory).expanduser()
-    if not models_directory.is_dir():
-        raise RuntimeError("The configured local model library does not exist or is not a folder.")
+    """Apply native-only settings without touching the sibling preferences file.
+
+    Both overrides are in-memory for this run only. The app deliberately never
+    edits ``~/.config/skiagrafia/preferences.json``, which belongs to the
+    Tkinter application.
+    """
     overridden = dict(prefs)
-    overridden["models_directory"] = str(models_directory.resolve())
-    return overridden
+    changed = False
+
+    native_models_directory = os.environ.get("SKIAGRAFIA_ENGINE_MODELS_DIRECTORY", "").strip()
+    if native_models_directory:
+        models_directory = Path(native_models_directory).expanduser()
+        if not models_directory.is_dir():
+            raise RuntimeError("The configured local model library does not exist or is not a folder.")
+        overridden["models_directory"] = str(models_directory.resolve())
+        changed = True
+
+    vlm_backend = _native_vlm_backend_override()
+    if vlm_backend is not None:
+        overridden["vlm_backend"] = vlm_backend
+        changed = True
+
+    return overridden if changed else prefs
 
 
 def _mlx_source_directory(models_directory: Path | None = None) -> Path:

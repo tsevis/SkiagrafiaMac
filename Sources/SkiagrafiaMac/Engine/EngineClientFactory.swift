@@ -16,6 +16,48 @@ enum EngineClientFactory {
     /// Resolve the helper deterministically. Explicit overrides intentionally
     /// win over the development bundle so a bad override is reported instead
     /// of silently running a different helper than the developer selected.
+    /// The environment a helper launch is given.
+    ///
+    /// Every entry is a development-only per-launch override. None of them
+    /// edits `~/.config/skiagrafia/preferences.json`, which belongs to the
+    /// Tkinter application; a backend chosen here applies to this launch only.
+    static func helperEnvironment(
+        environment: [String: String],
+        defaults: UserDefaults,
+        isBundledDevelopmentHelper: Bool
+    ) -> [String: String] {
+        var configured: [String: String] = [:]
+
+        // "automatic" is the app's own word for "do not override", not a name
+        // the engine knows, so it is never sent.
+        let selections: [(key: String, defaultsKey: String)] = [
+            ("SKIAGRAFIA_ENGINE_SEGMENTATION_BACKEND", "developmentSegmentationBackend"),
+            ("SKIAGRAFIA_ENGINE_VLM_BACKEND", "developmentVLMBackend"),
+        ]
+        for selection in selections {
+            let chosen = environment[selection.key] ?? defaults.string(forKey: selection.defaultsKey)
+            if let chosen, !chosen.isEmpty, chosen != "automatic" {
+                configured[selection.key] = chosen
+            }
+        }
+
+        let paths: [(key: String, defaultsKey: String)] = [
+            ("SKIAGRAFIA_MLX_PYTHON", "mlxPythonPath"),
+            ("SKIAGRAFIA_ENGINE_MODELS_DIRECTORY", "modelsDirectory"),
+        ]
+        for path in paths {
+            let value = environment[path.key] ?? defaults.string(forKey: path.defaultsKey)
+            if let value, !value.isEmpty {
+                configured[path.key] = value
+            }
+        }
+
+        if isBundledDevelopmentHelper {
+            configured["SKIAGRAFIA_BUNDLED_DEVELOPMENT_HELPER"] = "1"
+        }
+        return configured
+    }
+
     static func resolveHelper(
         environment: [String: String],
         settingsHelperPath: String?,
@@ -72,29 +114,11 @@ enum EngineClientFactory {
             return UnavailableEngineClient(reason: resolution.unavailableReason ?? "The local engine helper is unavailable.")
         }
 
-        let selectedBackend = environment["SKIAGRAFIA_ENGINE_SEGMENTATION_BACKEND"]
-            ?? defaults.string(forKey: "developmentSegmentationBackend")
-        let helperEnvironment = selectedBackend.flatMap { backend -> [String: String]? in
-            guard !backend.isEmpty, backend != "automatic" else { return nil }
-            return ["SKIAGRAFIA_ENGINE_SEGMENTATION_BACKEND": backend]
-        } ?? [:]
-
-        let mlxPythonPath = environment["SKIAGRAFIA_MLX_PYTHON"]
-            ?? defaults.string(forKey: "mlxPythonPath")
-        var configuredEnvironment = helperEnvironment
-        if let mlxPythonPath, !mlxPythonPath.isEmpty {
-            configuredEnvironment["SKIAGRAFIA_MLX_PYTHON"] = mlxPythonPath
-        }
-
-        let modelsDirectory = environment["SKIAGRAFIA_ENGINE_MODELS_DIRECTORY"]
-            ?? defaults.string(forKey: "modelsDirectory")
-        if let modelsDirectory, !modelsDirectory.isEmpty {
-            configuredEnvironment["SKIAGRAFIA_ENGINE_MODELS_DIRECTORY"] = modelsDirectory
-        }
-
-        if source == .bundledDevelopment {
-            configuredEnvironment["SKIAGRAFIA_BUNDLED_DEVELOPMENT_HELPER"] = "1"
-        }
+        let configuredEnvironment = helperEnvironment(
+            environment: environment,
+            defaults: defaults,
+            isBundledDevelopmentHelper: source == .bundledDevelopment
+        )
 
         return JSONLinesEngineClient(
             helperURL: helperURL,

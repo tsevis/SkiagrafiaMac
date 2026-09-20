@@ -72,6 +72,7 @@ from adapter.batch_triage import (
     _batch_triage_decisions,
 )
 from adapter.environment import (
+    _configured_vlm_backend,
     _apply_native_preference_overrides,
     _configured_core_preferences,
     _configured_models_directory,

@@ -5,6 +5,7 @@ struct SettingsView: View {
     @AppStorage("modelsDirectory") private var modelsDirectory = ""
     @AppStorage("engineHelperPath") private var engineHelperPath = ""
     @AppStorage("developmentSegmentationBackend") private var developmentSegmentationBackend = "automatic"
+    @AppStorage("developmentVLMBackend") private var developmentVLMBackend = "automatic"
     @AppStorage("mlxPythonPath") private var mlxPythonPath = ""
     @State private var isChoosingHelper = false
     @State private var isChoosingModelsDirectory = false
@@ -41,6 +42,17 @@ struct SettingsView: View {
                     Text("SAM 2.1").tag("sam2")
                     Text("MLX SAM 3").tag("mlx-sam3")
                 }
+
+                Picker("Semantic VLM backend", selection: $developmentVLMBackend) {
+                    Text("Automatic").tag("automatic")
+                    Text("Ollama").tag("ollama")
+                    Text("llama.cpp").tag("llamacpp")
+                    Text("Managed local").tag("local")
+                }
+
+                Text("Automatic uses whatever the Python app has saved. The other choices apply to this app's helper only and never edit that file. Check Local Engine reports on whichever route is actually in use.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
 
                 TextField("MLX Python 3.13 runtime override (optional)", text: $mlxPythonPath)
 

@@ -466,6 +466,22 @@ class AdapterOutputIsolationTests(unittest.TestCase):
             )
             self.assertEqual(reloaded["presetID"], "apple-the-first-50-years")
 
+    def test_the_native_vlm_backend_override_is_in_memory_and_bounded(self) -> None:
+        """The adapter must never edit the Tkinter app's preferences file, so a
+        native choice of semantic backend has to be a per-run override like the
+        segmentation one already is."""
+        preferences = {"vlm_backend": "ollama"}
+        with mock.patch.dict(os.environ, {"SKIAGRAFIA_ENGINE_VLM_BACKEND": "local"}):
+            overridden = self.adapter._apply_native_preference_overrides(preferences)
+            self.assertEqual(overridden["vlm_backend"], "local")
+            self.assertEqual(self.adapter._configured_vlm_backend(), "local")
+        # The caller's dictionary is left alone.
+        self.assertEqual(preferences["vlm_backend"], "ollama")
+
+        with mock.patch.dict(os.environ, {"SKIAGRAFIA_ENGINE_VLM_BACKEND": "gpt"}):
+            with self.assertRaisesRegex(ValueError, "SKIAGRAFIA_ENGINE_VLM_BACKEND"):
+                self.adapter._apply_native_preference_overrides(preferences)
+
     def test_manual_boxes_are_converted_to_real_source_pixels(self) -> None:
         detections = self.adapter._manual_detections(
             {
