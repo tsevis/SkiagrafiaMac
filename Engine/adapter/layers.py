@@ -3,7 +3,13 @@ from __future__ import annotations
 
 from PIL import Image
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+# Imported for type checking only. The local core is resolved at run time by
+# inserting its checkout on ``sys.path``, so naming its types here documents
+# the contract without making the preflight -- which has to run when the core
+# is absent -- depend on importing it.
+if TYPE_CHECKING:
+    from core.orchestrator import PipelineResult
 import numpy as np
 
 from .validation import _file_url, _normalised_bbox, _validated_output_path
@@ -24,7 +30,7 @@ def _write_mask_preview(mask: np.ndarray, destination: Path) -> Path:
     return destination
 
 
-def _layer_metadata(result: Any, output_directory: Path) -> list[dict[str, Any]]:
+def _layer_metadata(result: "PipelineResult", output_directory: Path) -> list[dict[str, Any]]:
     layers: list[dict[str, Any]] = []
     for layer in result.layers:
         if layer.mask is None:
@@ -59,7 +65,7 @@ def _layer_metadata(result: Any, output_directory: Path) -> list[dict[str, Any]]
     return layers
 
 
-def _process_outputs(result: Any, output_directory: Path) -> dict[str, Any]:
+def _process_outputs(result: "PipelineResult", output_directory: Path) -> dict[str, Any]:
     """Validated local output metadata for one finished single-image run.
 
     The all-objects composite already travels inside ``tiffURLs``; naming it

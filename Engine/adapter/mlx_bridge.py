@@ -3,7 +3,24 @@ from __future__ import annotations
 
 from PIL import Image
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol, TextIO
+
+# Imported for type checking only. The local core is resolved at run time by
+# inserting its checkout on ``sys.path``, so naming its types here documents
+# the contract without importing it at module load.
+if TYPE_CHECKING:
+    from models.grounded_sam import DetectionResult
+
+
+class _CacheOwner(Protocol):
+    """The one thing this bridge needs from the segmenter it displaced.
+
+    The SAM 2.1 pipeline component is still built and still holds model state;
+    the bridge releases it alongside its own worker rather than leaving it
+    resident.
+    """
+
+    def clear_cache(self) -> None: ...
 import json
 import math
 import numpy as np
@@ -27,7 +44,7 @@ class MLXSAM3SubprocessBridge:
         python_executable: str,
         source_directory: Path,
         working_directory: Path,
-        cache_owner: Any,
+        cache_owner: _CacheOwner,
         confidence: float,
     ) -> None:
         self._python_executable = python_executable
@@ -36,7 +53,7 @@ class MLXSAM3SubprocessBridge:
         self._cache_owner = cache_owner
         self._confidence = confidence
         self._worker: subprocess.Popen[str] | None = None
-        self._diagnostics_handle: Any | None = None
+        self._diagnostics_handle: TextIO | None = None
         self._lock = threading.RLock()
         self.warnings: list[str] = []
 
@@ -122,7 +139,7 @@ class MLXSAM3SubprocessBridge:
         label: str,
         *,
         manual_box: list[float] | None = None,
-    ) -> list[Any]:
+    ) -> list["DetectionResult"]:
         from models.grounded_sam import DetectionResult
 
         if image.ndim != 3 or image.shape[2] != 3:
@@ -160,7 +177,7 @@ class MLXSAM3SubprocessBridge:
             if not response.get("ok"):
                 raise RuntimeError(str(response.get("error") or "MLX SAM 3 inference failed."))
 
-            detections: list[Any] = []
+            detections: list["DetectionResult"] = []
             canonical_root = self._working_directory.resolve(strict=True)
             for raw in response.get("detections", []):
                 mask_path = Path(str(raw["maskPath"])).resolve(strict=True)
@@ -187,7 +204,14 @@ class MLXSAM3SubprocessBridge:
                     for value in raw_bbox
                 ):
                     raise RuntimeError("MLX SAM 3 returned an invalid bounding box.")
-                bbox = tuple(int(value) for value in raw_bbox)
+                # Built out rather than comprehended, so the four the
+                # length check above guarantees are the four in the type.
+                bbox = (
+                    int(raw_bbox[0]),
+                    int(raw_bbox[1]),
+                    int(raw_bbox[2]),
+                    int(raw_bbox[3]),
+                )
                 height, width = image.shape[:2]
                 if bbox[0] < 0 or bbox[1] < 0 or bbox[2] > width or bbox[3] > height or bbox[2] <= bbox[0] or bbox[3] <= bbox[1]:
                     raise RuntimeError("MLX SAM 3 returned an invalid bounding box.")
@@ -211,16 +235,40 @@ class MLXSAM3SubprocessBridge:
         finally:
             image_path.unlink(missing_ok=True)
 
-    def detect_instances(self, image: np.ndarray, label: str, *_: Any) -> list[Any]:
+    def detect_instances(
+        self,
+        image: np.ndarray,
+        label: str,
+        box_threshold: float = 0.35,
+        text_threshold: float = 0.25,
+        allow_fallback: bool = True,
+    ) -> list["DetectionResult"]:
+        # The thresholds belong to GroundingDINO; MLX SAM 3 has its own
+        # confidence. There is no fallback here by design, so the flag is
+        # accepted and ignored rather than quietly enabling one.
+        del box_threshold, text_threshold, allow_fallback
         with self._lock:
             return self._detect(image, label)
 
-    def detect_part_instances(self, image: np.ndarray, label: str, *_: Any) -> list[Any]:
+    def detect_part_instances(
+        self,
+        image: np.ndarray,
+        label: str,
+        box_threshold: float = 0.35,
+        text_threshold: float = 0.25,
+    ) -> list["DetectionResult"]:
+        del box_threshold, text_threshold
         with self._lock:
             return self._detect(image, label)
 
-    def detect_box(self, image: np.ndarray, label: str, *_: Any) -> Any | None:
-        detections = self.detect_instances(image, label)
+    def detect_box(
+        self,
+        image: np.ndarray,
+        label: str,
+        box_threshold: float = 0.35,
+        text_threshold: float = 0.25,
+    ) -> "DetectionResult | None":
+        detections = self.detect_instances(image, label, box_threshold, text_threshold)
         return max(detections, key=lambda item: item.confidence) if detections else None
 
     def segment(self, image: np.ndarray, bbox: tuple[int, int, int, int], label: str = "", prefer_full_box: bool = False) -> np.ndarray:
@@ -233,19 +281,24 @@ class MLXSAM3SubprocessBridge:
         x0, y0, x1, y1 = pixel_box
         prompt_area = (x1 - x0) * (y1 - y0)
 
-        def prompt_iou(detection: Any) -> float:
-            mask_area = int(np.count_nonzero(detection.mask))
-            intersection = int(np.count_nonzero(detection.mask[y0:y1, x0:x1]))
+        masked = [(detection, detection.mask) for detection in detections if detection.mask is not None]
+        if not masked:
+            raise RuntimeError("MLX SAM 3 returned a manual-box detection without a mask.")
+
+        def prompt_iou(entry: tuple["DetectionResult", np.ndarray]) -> float:
+            _, mask = entry
+            mask_area = int(np.count_nonzero(mask))
+            intersection = int(np.count_nonzero(mask[y0:y1, x0:x1]))
             union = mask_area + prompt_area - intersection
             return intersection / union if union else 0.0
 
         # The geometric API can return several proposals. The drawn box is the
         # user's authoritative spatial intent, so select an actual returned
         # mask by its overlap before considering the model confidence.
-        mask = max(
-            detections,
-            key=lambda detection: (prompt_iou(detection), detection.confidence),
-        ).mask
+        _, mask = max(
+            masked,
+            key=lambda entry: (prompt_iou(entry), entry[0].confidence),
+        )
         if not np.any(mask[y0:y1, x0:x1]):
             raise RuntimeError("MLX SAM 3 returned a manual-box mask outside the prompted region.")
         return mask

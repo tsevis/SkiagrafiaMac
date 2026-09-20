@@ -455,9 +455,14 @@ def main() -> int:
         return 0
 
     request: dict[str, Any] | None = None
+    active_request_id = ""
     try:
-        request = json.loads(raw)
+        parsed = json.loads(raw)
+        if not isinstance(parsed, dict):
+            raise ValueError("A local request must be a JSON object.")
+        request = parsed
         _validate_initial_request(request)
+        active_request_id = str(request["id"])
     except Exception as exc:
         _emit(_request_id_for_error(request), "failed", str(exc))
         traceback.print_exc(file=sys.stderr)
@@ -481,7 +486,7 @@ def main() -> int:
         try:
             command = json.loads(command_raw)
             if command.get("method") == "cancel":
-                _handle_cancel(command, str(request["id"]), cancel_event)
+                _handle_cancel(command, active_request_id, cancel_event)
             else:
                 _emit(
                     _request_id_for_error(command),

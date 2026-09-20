@@ -2,7 +2,13 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+# Imported for type checking only. The local core is resolved at run time by
+# inserting its checkout on ``sys.path``, so naming its types here documents
+# the contract without making the preflight -- which has to run when the core
+# is absent -- depend on importing it.
+if TYPE_CHECKING:
+    from core.contracts import CapabilitySet
 import contextlib
 import os
 import sys
@@ -32,7 +38,7 @@ def _batch_capabilities(
     output_directory: Path,
     selection_request: str,
     processing_options: dict[str, Any],
-) -> Any:
+) -> "CapabilitySet":
     """Build one real local capability set, preserving explicit MLX semantics.
 
     The MLX route below goes through the adapter's strict bridge rather than

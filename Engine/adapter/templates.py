@@ -10,7 +10,13 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+# Imported for type checking only. The local core is resolved at run time by
+# inserting its checkout on ``sys.path``, so naming its types here documents
+# the contract without making the preflight -- which has to run when the core
+# is absent -- depend on importing it.
+if TYPE_CHECKING:
+    from core.batch_template import BatchTemplate
 
 from .environment import _legacy_root
 
@@ -42,7 +48,7 @@ _UNSUPPORTED_REASONS = {
 }
 
 
-def _core_batch_template() -> Any | None:
+def _core_batch_template() -> "type[BatchTemplate] | None":
     """The core's BatchTemplate, or None when the core is absent."""
     legacy_root = _legacy_root()
     if not legacy_root.is_dir():
@@ -56,7 +62,7 @@ def _core_batch_template() -> Any | None:
     return BatchTemplate
 
 
-def _template_options(template: Any) -> dict[str, Any]:
+def _template_options(template: "BatchTemplate") -> dict[str, Any]:
     """The settings a template records that this app's requests can carry."""
     options: dict[str, Any] = {
         "cornerThreshold": int(template.corner_threshold),
@@ -78,7 +84,7 @@ def _template_options(template: Any) -> dict[str, Any]:
     return options
 
 
-def _template_unsupported(template: Any) -> list[dict[str, str]]:
+def _template_unsupported(template: "BatchTemplate") -> list[dict[str, str]]:
     """What this template asks for that this app does not apply.
 
     Only settings the template actually carries are reported, so the list says
@@ -97,7 +103,7 @@ def _template_unsupported(template: Any) -> list[dict[str, str]]:
     ]
 
 
-def _template_entry(path: Path, template: Any) -> dict[str, Any]:
+def _template_entry(path: Path, template: "BatchTemplate") -> dict[str, Any]:
     """One template as the protocol describes it."""
     return {
         "id": path.stem,

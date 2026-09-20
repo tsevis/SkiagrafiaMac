@@ -4,12 +4,19 @@ from __future__ import annotations
 import sys
 import tomllib
 from pathlib import Path
-from typing import Any
+from types import ModuleType
+from typing import TYPE_CHECKING, Any
+# Imported for type checking only. The local core is resolved at run time by
+# inserting its checkout on ``sys.path``, so naming its types here documents
+# the contract without making the preflight -- which has to run when the core
+# is absent -- depend on importing it.
+if TYPE_CHECKING:
+    from core.knowledge import KnowledgePack
 
 from .environment import _legacy_root
 
 
-def _core_preset_library() -> Any | None:
+def _core_preset_library() -> ModuleType | None:
     """Import the core's preset library, or None when the core is absent.
 
     A missing core is not an error here: the preflight reports that condition
@@ -64,7 +71,9 @@ def _available_presets() -> list[dict[str, Any]]:
     ]
 
 
-def _resolve_knowledge_pack(preset_id: str | None, guide_path: Path | None) -> Any | None:
+def _resolve_knowledge_pack(
+    preset_id: str | None, guide_path: Path | None
+) -> "KnowledgePack | None":
     """Build the knowledge pack for one run: a preset, a folder guide, or none.
 
     Callers have already rejected requests that supply both. This must run with

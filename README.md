@@ -16,6 +16,17 @@ Scripts/build-app.sh
 open .build/Skiagrafia.app
 ```
 
+The engine adapter is type-checked against the local core it calls:
+
+```bash
+cd Engine && pyright
+```
+
+`Engine/pyrightconfig.json` puts the sibling `skiagrafia` checkout on the
+import path, because that is where the adapter resolves the core at run time.
+The check therefore needs that checkout present, which is the same condition
+the helper itself has.
+
 `Scripts/build-app.sh` ad-hoc signs the finished local development bundle after
 assembling it, copies the development JSON-Lines helper into
 `Contents/Resources/Engine`, and verifies that ad-hoc signature so macOS

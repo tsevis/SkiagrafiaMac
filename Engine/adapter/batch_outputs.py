@@ -2,7 +2,13 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+# Imported for type checking only. The local core is resolved at run time by
+# inserting its checkout on ``sys.path``, so naming its types here documents
+# the contract without making the preflight -- which has to run when the core
+# is absent -- depend on importing it.
+if TYPE_CHECKING:
+    from core.orchestrator import PipelineResult
 
 from .job_status import JobStatus
 from .layers import _layer_metadata
@@ -10,7 +16,7 @@ from .protocol import _emit
 from .validation import _file_url, _is_within, _path_from_file_url, _validated_output_path
 
 
-def _batch_outputs(result: Any, job_directory: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def _batch_outputs(result: "PipelineResult", job_directory: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     layers = _layer_metadata(result, job_directory)
     svg_path = (
         _validated_output_path(result.svg_path, job_directory, description="SVG export")
@@ -28,7 +34,7 @@ def _batch_outputs(result: Any, job_directory: Path) -> tuple[list[dict[str, Any
     }
 
 
-def _batch_outputs_are_valid(outputs: Any, job_directory: Path) -> bool:
+def _batch_outputs_are_valid(outputs: object, job_directory: Path) -> bool:
     """Reject stale or edited completion metadata before a resume is exposed."""
     if not isinstance(outputs, dict) or not job_directory.is_dir():
         return False

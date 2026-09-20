@@ -24,19 +24,19 @@ _SPECKLE_RANGE = (2, 20)
 _LENGTH_THRESHOLD_RANGE = (2.0, 8.0)
 
 
-def _choice(value: Any, field: str, allowed: tuple[str, ...]) -> str:
+def _choice(value: object, field: str, allowed: tuple[str, ...]) -> str:
     if not isinstance(value, str) or value not in allowed:
         raise ValueError(f"{field} must be one of {', '.join(allowed)}")
     return value
 
 
-def _flag(value: Any, field: str) -> bool:
+def _flag(value: object, field: str) -> bool:
     if not isinstance(value, bool):
         raise ValueError(f"{field} must be true or false")
     return value
 
 
-def _bounded_int(value: Any, field: str, bounds: tuple[int, int]) -> int:
+def _bounded_int(value: object, field: str, bounds: tuple[int, int]) -> int:
     low, high = bounds
     # bool is an int subclass; a flag here is a mistake, not a number.
     if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
@@ -44,7 +44,7 @@ def _bounded_int(value: Any, field: str, bounds: tuple[int, int]) -> int:
     return value
 
 
-def _bounded_float(value: Any, field: str, bounds: tuple[float, float]) -> float:
+def _bounded_float(value: object, field: str, bounds: tuple[float, float]) -> float:
     low, high = bounds
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{field} must be a number between {low} and {high}")
