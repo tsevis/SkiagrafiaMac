@@ -247,27 +247,59 @@ something does not exist.
 real MLX `segment()`, then deleting the bridge — work in the sibling checkout,
 which this plan holds out of scope.
 
-### 4.3 Batch execution — blocked
+### 4.3 Batch execution — investigated, and not done
 
-**Investigated.** The port onto `core/batch_runner.BatchRunner` is still the
-right shape: `BatchConfig` already carries `labels_by_image` and
-`selections_by_image`, which map onto the protocol's triage decisions and
-selection policies, and it brings `max_workers` with it.
+The external blocker cleared: `chore/health-and-safety-pass` reached `main`,
+`core/state_manager` stores JSON rather than pickles, and `sqlitedict` is gone
+from the dependencies. With that out of the way the port was investigated
+properly, and it should not happen. Four findings, each verified in the current
+`main` rather than assumed:
 
-**Unblocked as of 2026-09-20.** This was blocked because `main`'s
-`core/state_manager.py` imported `sqlitedict`, which stores records as pickles,
-so porting onto `BatchRunner` would have replaced the adapter's plain JSON
-state with a pickle-based store — a security regression rather than a
-convergence.
+**There is no parallelism to gain.** `BatchRunner.start()` computes
+`workers = 1 if sys.platform == "darwin" or config.vlm_backend == "local" else
+config.max_workers`. The comment gives the reason: the model stages share one
+GPU, and parallel replicas multiply memory and contend for Metal. This app
+targets macOS only, so `BatchRunner` here is a `ProcessPoolExecutor` with one
+worker — exactly as sequential as the adapter already is. The headline benefit
+does not exist on this platform, and the core reached that conclusion
+deliberately.
 
-That is fixed. `chore/health-and-safety-pass` reached `main` through its pull
-request, `state_manager` now stores JSON and says so in its own docstring, and
-`sqlitedict` is gone from the project's dependencies. `BatchRunner` still has
-the shape this phase assumed: a `ProcessPoolExecutor` coordinator over a
-`StateManager`, with `BatchConfig` carrying 42 fields including
-`labels_by_image` and `selections_by_image`.
+**It would silently break the MLX guarantee.** `_process_single` runs in a
+worker process and calls `_worker_orchestrator`, which rebuilds capabilities
+there from a serialised `BatchConfig`. The adapter's strict
+`MLXSAM3SubprocessBridge` is a live object injected as `capabilities.detector`
+and `.segmenter`; there is no channel to send it across a process boundary. The
+worker would build the core's `MLXSAM3` instead, which falls back to
+GroundingDINO + SAM 2.1 whenever an MLX call fails and whose `segment()`
+delegates to that fallback unconditionally. That is the substitution
+`PROTOCOL.md` forbids in as many words, reintroduced for every batch run and
+invisible in the result.
 
-This phase can now proceed.
+**It would dissolve per-job output isolation.** `_worker_orchestrator` sets
+`output_dir=Path(config.output_dir) / config.batch_id`: one directory for the
+whole batch. The adapter gives each job `jobs/<job_id>` and validates every
+returned SVG, TIFF and mask against that directory before reporting it. The
+protocol's per-job `outputs.outputDirectory` and the resume check that a
+completed job's files still exist both rest on that isolation.
+
+**Cancellation is a different thing.** `BatchRunner.stop()` calls
+`shutdown(wait=False, cancel_futures=True)`. The protocol specifies cooperative
+cancellation that stops at the next safe pipeline boundary, releases the
+pipeline cache, and reports `cancelled`.
+
+**Conclusion.** This is the third convergence item whose premise did not
+survive contact, and the clearest: the port would trade two documented
+guarantees for a benefit that is unavailable on this platform. The adapter's
+batch engine stays.
+
+What `BatchRunner` is still good for is its vocabulary. `BatchConfig`'s 42
+fields are the list of what a batch can be told to do, and the native protocol
+carries a small fraction of them. Widening the protocol against that list is
+the work worth doing, and it is what unblocks batch templates in 6.3.
+
+If the duplication is ever to go, it goes the same way as 4.2: by giving the
+core a strict mode and per-job output directories, then using it. That is work
+in the sibling checkout, which this plan holds out of scope.
 
 ### 4.4 Structural split
 
@@ -449,12 +481,17 @@ before Phase 2 lands, because it is the phase most likely to need the tests
 Phase 2 creates. Phases 5 and 6 are independent of each other and of 4.3, and
 can be reordered by whatever the app needs next.
 
-Phase 4 has since been investigated and largely answered in the negative: its
-premise was that the adapter duplicates the core and the duplicates can be
-deleted. Two of its three convergence items turned out to be deliberate and
-necessary, and the third is blocked on the sibling checkout. What remains of
-Phase 4 is 4.4, which is hygiene rather than convergence. Phase 5 is now the
-phase that adds capability, and nothing in it depends on 4.4.
+Phase 4 has since been investigated and answered in the negative throughout:
+its premise was that the adapter duplicates the core and the duplicates can be
+deleted. All three of its convergence items turned out to be deliberate, and
+the third would actively break documented guarantees. What remained of Phase 4
+was 4.4, hygiene rather than convergence, and it is done.
+
+The phases that add capability are 5 and 6. What is left of them is one piece
+of work with two payoffs: widening the protocol against `BatchConfig`'s field
+list gives native control over the settings currently inherited silently from
+the Tkinter application, and it is also the precondition for batch templates in
+6.3.
 
 No calendar estimate is given here. The audit measured the code; it did not
 measure how long anyone takes to change it, and a number written without that
