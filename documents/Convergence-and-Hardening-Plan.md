@@ -27,6 +27,20 @@ Everything that is wrong is concentrated on the seam. Everything that is
 missing is a core capability the adapter never asks for. The plan is ordered so
 that the seam is safe to touch before anything is moved across it.
 
+## Who this is for
+
+This app runs on one machine, for one person, beside the `skiagrafia` checkout
+and the locked environment it calls. That is not a limitation to be worked
+around later; it is the shape of the thing, and it decides what belongs in this
+plan. Anything whose only purpose is to let some other machine run the app is
+out of scope by definition, and two items were closed on those grounds once it
+was said out loud.
+
+It also sets a limit on this document. A plan with phases and ceilings can
+quietly become work that produces work: `BatchModel` at 836 lines was not
+hurting anyone, and it was split because a rule said so rather than because
+anything hurt. From here, use decides the list.
+
 ## Principles
 
 1. **Delete before adding.** A phase that removes adapter code in favour of a
@@ -301,7 +315,7 @@ If the duplication is ever to go, it goes the same way as 4.2: by giving the
 core a strict mode and per-job output directories, then using it. That is work
 in the sibling checkout, which this plan holds out of scope.
 
-### 4.4 Structural split — done, except the two cleanups inside it
+### 4.4 Structural split — done
 
 `skiagrafia_engine.py` was 2.163 lines against an 800-line ceiling. It is now a
 439-line entry point over an `Engine/adapter/` package of twelve modules
@@ -387,9 +401,11 @@ smaller gap than the table implied.
 
 ## Phase 6 — Capabilities with no native counterpart
 
-Two of the five are done. The other three are not larger versions of the same
-work; each is blocked by something the plan did not account for, and is
-recorded here rather than left as a proposal someone could act on.
+Three of the five are done. The other two are closed rather than pending, for
+the reason in **Who this is for** above: one of them solves a problem this
+machine does not have, and the other would cost an architectural guarantee to
+rebuild something the Python application already does well. Their findings are
+kept because they were expensive to establish, not because they are waiting.
 
 ### 6.1 Apple preset — done
 
@@ -436,41 +452,38 @@ parts, a guide path saved elsewhere, specific VLM model names — is reported pe
 template with its reason and shown after adoption. A template applied in part,
 silently, would be worse than one not offered at all.
 
-### 6.4 First-run model acquisition — a product decision, not a task
+### 6.4 First-run model acquisition — closed, not applicable
 
-`utils/bootstrap.download_missing_weights()` and `pull_ollama_model()` download
-from the network. This app states in its README that the helper "does not
-install Python, sync packages, perform source-control, or access a network on
-its own", and the protocol's first sentence is that the helper never opens a
-network listener.
+`utils.bootstrap.download_missing_weights()` and `pull_ollama_model()` download
+from the network, which contradicts what this app's README and protocol both
+promise about the helper. That tension was recorded as a decision to make
+deliberately.
 
-Adding downloads would contradict a documented invariant. That may well be the
-right thing to do, with explicit per-download consent and a clear statement of
-what is being fetched from where — but it is a decision about what this app
-promises, not a gap to close quietly. It stays unbuilt until that decision is
-made deliberately.
+It does not need making. The preflight reports all six components ready on this
+machine: the weights are installed, the model library resolves, and the MLX
+checkpoint is in place. First-run acquisition solves a problem that other
+machines have, and there are no other machines. The invariant stays and nothing
+is built against it.
 
-The core has since added `feat: verify a registry SHA-256 before a download is
-installed`, which answers the integrity half of that question: a fetched file
-is checked against a known digest before it is used. It does not answer the
-question this app faces, which is whether its helper reaches the network at
-all.
+If the first run ever does go wrong here, the answer is better reporting rather
+than fetching: the preflight already knows exactly what is missing, and saying
+which command would install it costs nothing and keeps the helper off the
+network.
 
-### 6.5 Layer editing — blocked by the process-per-operation design
+### 6.5 Layer editing — closed, the other application already does it
 
 `core/layer_editing.replace_layer_mask()` takes a live `PipelineResult`,
 mutates its layers in place, re-traces the affected ones and rewrites their
 outputs. It needs the object the pipeline produced to still be in memory.
 
 The engine is one helper process per operation: `process` emits its layers and
-the process exits, discarding the result. Supporting editing means either
-keeping a pipeline result alive across requests — a stateful session, which the
-protocol has no notion of and which the isolation guarantees were designed to
-avoid — or re-running enough of the pipeline to rebuild the result before each
-edit.
+the process exits, discarding the result. Supporting editing means keeping a
+pipeline result alive across requests — a stateful session the protocol has no
+notion of, and which the isolation guarantees were designed to avoid.
 
-This is a protocol and lifecycle question rather than a feature to add, and it
-is the one item here that should not be attempted without deciding that first.
+Paying that to rebuild something the Python application already offers is not
+worth it for a tool used on one desk. Edit layers there. The finding stays
+because it is the reason not to attempt this, not a task list entry.
 
 ## BatchModel's size, and the split that was not available
 
@@ -527,9 +540,12 @@ that answer today:
 
 ## Out of scope
 
-- Developer ID signing, hardened runtime, entitlements, notarization. The
-  ad-hoc signature is correct for a development bundle;
-  `Development-and-Release-Bundles.md` owns that boundary.
+- Distribution in every form: Developer ID signing, hardened runtime,
+  entitlements, notarization, a bundled Python runtime, sandboxing. Not
+  deferred — not applicable. This app runs on one machine, beside the checkout
+  and the locked environment it needs, and the ad-hoc signature is exactly
+  right for that. `Development-and-Release-Bundles.md` describes the boundary
+  if that ever changes.
 - The Swift ML engine. Unchanged from the existing plan: not before a
   SAM + VitMatte proof of concept meets the golden-corpus thresholds.
 - Anything in the sibling `skiagrafia` checkout. This plan reads that core and
@@ -548,11 +564,15 @@ deleted. All three of its convergence items turned out to be deliberate, and
 the third would actively break documented guarantees. What remained of Phase 4
 was 4.4, hygiene rather than convergence, and it is done.
 
-The phases that add capability are 5 and 6. What is left of them is one piece
-of work with two payoffs: widening the protocol against `BatchConfig`'s field
-list gives native control over the settings currently inherited silently from
-the Tkinter application, and it is also the precondition for batch templates in
-6.3.
+Phases 5 and 6 are done apart from the two items closed above. The plan has no
+remaining work in it.
+
+What comes next should come from use rather than from this document. The one
+thing worth doing before trusting it in earnest is a parity check: run one real
+image through the Python application and through this adapter, and compare the
+SVG and TIFF they produce. Every verification in this plan was a unit test, a
+protocol round-trip or a read-only preflight; none of them watched the two
+front-ends agree on a picture.
 
 No calendar estimate is given here. The audit measured the code; it did not
 measure how long anyone takes to change it, and a number written without that
