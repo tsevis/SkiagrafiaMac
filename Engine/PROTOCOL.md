@@ -427,6 +427,7 @@ local output directory.
       "status": "complete",
       "message": "Completed with 3 real layers",
       "layerCount": 3,
+      "warnings": ["Empty or tiny mask for 'button' (x10)"],
       "outputs": {
         "outputDirectory": "file:///path/to/Skiagrafia/Batch/batch-BD821517/jobs/image-0001-7db2c9d5a86c",
         "svgURL": "file:///path/to/Skiagrafia/Batch/batch-BD821517/jobs/image-0001-7db2c9d5a86c/product-a.svg",
@@ -440,6 +441,18 @@ local output directory.
 Job `status` is one of `pending`, `running`, `complete`, `failed`, or
 `skipped`. A skipped job is an explicit per-image human triage decision; it
 has no output metadata and is not retried automatically.
+
+`warnings` lists what the pipeline could not do on that image -- a check it
+skipped, proposals it excluded, a ceiling it reached. The local core collapses
+identical messages to one line carrying a count, so a job that rejected ten
+masks contributes one sentence rather than ten. The field is additive in
+protocol v1 and defaults to an empty list.
+
+Each one is also emitted as a `warning` event as the job finishes, with the
+image name prefixed, because a bare "Could not locate 'computer'" identifies
+nothing in a run of hundreds. They are attached to the attempt that produced
+them: a job queued again by `batchResume`, or reset by `batchRetry`, drops the
+warnings of its previous attempt along with its outputs.
 
 The Swift client ignores acknowledgement events whose `id` belongs to its
 internal `cancel` request, while still requiring a terminal event for the

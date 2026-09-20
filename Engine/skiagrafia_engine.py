@@ -51,6 +51,7 @@ from adapter.batch_run import (
     _batch_capabilities,
     _batch_resume,
     _batch_retry,
+    _retried_jobs,
     _batch_start,
     _run_batch,
 )
