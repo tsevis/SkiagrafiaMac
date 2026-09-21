@@ -18,6 +18,12 @@ struct SkiagrafiaMacApp: App {
     /// window in front of someone every time.
     @State private var isShowingSplash = true
 
+    /// The same key `AppRootView` reads. A menu item has to switch to the
+    /// workspace that owns its file panel: only the visible workspace carries
+    /// a `fileImporter`, so asking the hidden one for a folder raised no
+    /// panel at all.
+    @AppStorage("workspaceMode") private var workspaceModeRawValue = AppWorkspaceMode.singleImage.rawValue
+
     var body: some Scene {
         WindowGroup("Skiagrafia") {
             AppRootView()
@@ -37,6 +43,7 @@ struct SkiagrafiaMacApp: App {
 
             CommandGroup(replacing: .newItem) {
                 Button("Open Image…") {
+                    show(.singleImage)
                     workspace.requestImageImport()
                 }
                 .keyboardShortcut("o")
@@ -64,11 +71,13 @@ struct SkiagrafiaMacApp: App {
 
             CommandMenu("Batch") {
                 Button("Choose Batch Folder…") {
+                    show(.batch)
                     batch.requestFolderImport()
                 }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
 
                 Button("Open Existing Batch…") {
+                    show(.batch)
                     batch.requestExistingBatchImport()
                 }
 
@@ -98,5 +107,9 @@ struct SkiagrafiaMacApp: App {
         Settings {
             SettingsView()
         }
+    }
+
+    private func show(_ mode: AppWorkspaceMode) {
+        workspaceModeRawValue = mode.rawValue
     }
 }

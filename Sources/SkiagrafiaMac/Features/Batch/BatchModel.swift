@@ -25,7 +25,18 @@ final class BatchModel: ObservableObject {
     /// One value rather than two booleans, because SwiftUI presents only one
     /// `fileImporter` per view: the second modifier shadowed the first, so
     /// "Choose Folder…" set a flag nothing was listening to.
-    @Published var pendingFolderImport: BatchFolderImport?
+    ///
+    /// It outlives the panel. Clearing it is the completion handler's job,
+    /// not the dismissal's -- see `isChoosingFolder`.
+    @Published private(set) var pendingFolderImport: BatchFolderImport?
+    /// Whether the folder panel is on screen.
+    ///
+    /// Separate from `pendingFolderImport` because SwiftUI clears an
+    /// importer's presentation binding when the panel closes, and does so
+    /// before delivering the result. One value could not both dismiss the
+    /// panel and still say what it had been opened for, so the completion
+    /// handler read nil and dropped the chosen folder.
+    @Published var isChoosingFolder = false
     @Published private(set) var phase: BatchPhase = .empty
     @Published private(set) var engineReadiness: EngineReadiness = .unknown
     @Published private(set) var batchStatus: EngineBatchStatus?
@@ -137,11 +148,43 @@ final class BatchModel: ObservableObject {
     }
 
     func requestFolderImport() {
-        pendingFolderImport = .inputFolder
+        requestFolderPanel(.inputFolder)
     }
 
     func requestExistingBatchImport() {
-        pendingFolderImport = .existingBatch
+        requestFolderPanel(.existingBatch)
+    }
+
+    private func requestFolderPanel(_ kind: BatchFolderImport) {
+        pendingFolderImport = kind
+        isChoosingFolder = true
+    }
+
+    /// The folder panel closed. Called from the importer's presentation
+    /// binding, which SwiftUI drives itself -- before the result arrives, so
+    /// this must not forget what the panel was for.
+    func folderPanelDidDismiss() {
+        isChoosingFolder = false
+    }
+
+    /// Handles what the folder panel returned.
+    ///
+    /// The branch lives here rather than in the view so that the order in
+    /// which SwiftUI dismisses the panel and delivers its result is something
+    /// a test can state.
+    func completeFolderImport(with result: Result<[URL], any Error>) {
+        let requested = pendingFolderImport
+        pendingFolderImport = nil
+        isChoosingFolder = false
+        guard case let .success(urls) = result, let url = urls.first else { return }
+        switch requested {
+        case .inputFolder:
+            loadFolder(from: url)
+        case .existingBatch:
+            restoreBatch(from: url)
+        case nil:
+            break
+        }
     }
 
     func loadFolder(from url: URL) {

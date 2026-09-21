@@ -7,7 +7,12 @@ struct SettingsView: View {
     @AppStorage("developmentSegmentationBackend") private var developmentSegmentationBackend = "automatic"
     @AppStorage("developmentVLMBackend") private var developmentVLMBackend = "automatic"
     @AppStorage("mlxPythonPath") private var mlxPythonPath = ""
+    /// What the path panel was opened for. Outlives the panel: SwiftUI clears
+    /// an importer's presentation binding before delivering its result, so a
+    /// single value read in the completion handler came back nil and the
+    /// chosen path was dropped.
     @State private var pendingPathImport: SettingsPathImport?
+    @State private var isChoosingPath = false
     @State private var selectionError: String?
 
     var body: some View {
@@ -18,6 +23,7 @@ struct SettingsView: View {
                         TextField("Not configured", text: $modelsDirectory)
                         Button("Choose…") {
                             pendingPathImport = .modelsDirectory
+                            isChoosingPath = true
                         }
                     }
                 }
@@ -26,6 +32,7 @@ struct SettingsView: View {
                         TextField("Use bundled development helper", text: $engineHelperPath)
                         Button("Choose…") {
                             pendingPathImport = .helperExecutable
+                            isChoosingPath = true
                         }
                         if !engineHelperPath.isEmpty {
                             Button("Use Bundled") {
@@ -77,14 +84,15 @@ struct SettingsView: View {
         // helper picker and the model-library picker could not both work.
         .fileImporter(
             isPresented: Binding(
-                get: { pendingPathImport != nil },
-                set: { if !$0 { pendingPathImport = nil } }
+                get: { isChoosingPath },
+                set: { if !$0 { isChoosingPath = false } }
             ),
             allowedContentTypes: pendingPathImport?.allowsFolders == true ? [.folder] : [.item],
             allowsMultipleSelection: false
         ) { result in
             let requested = pendingPathImport
             pendingPathImport = nil
+            isChoosingPath = false
             guard case let .success(urls) = result, let url = urls.first else { return }
             switch requested {
             case .helperExecutable:

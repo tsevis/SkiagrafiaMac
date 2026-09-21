@@ -46,11 +46,40 @@ struct FolderImportTests {
     }
 
     @MainActor
+    @Test func aChosenFolderIsLoadedAlthoughThePanelClosesFirst() throws {
+        // SwiftUI clears an importer's presentation binding when the panel
+        // closes, and that happens before the result is delivered. Holding
+        // "which panel is open" and "what it was opened for" in one value
+        // meant the completion handler read nil and dropped the folder: the
+        // panel appeared, a folder was chosen, and nothing loaded.
+        let folder = try makeFolderContainingAnImage()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let batch = BatchModel(engineProvider: { UnusedEngineStub() })
+
+        batch.requestFolderImport()
+        batch.folderPanelDidDismiss()
+        batch.completeFolderImport(with: .success([folder]))
+
+        #expect(batch.inputDirectoryURL == folder.standardizedFileURL)
+    }
+
+    @MainActor
     @Test func nothingIsRequestedByDefault() {
         let batch = BatchModel(engineProvider: { UnusedEngineStub() })
 
         #expect(batch.pendingFolderImport == nil)
     }
+}
+
+/// A folder holding one file the batch workspace recognises. Its contents are
+/// never decoded, so a stub byte is enough.
+@MainActor
+private func makeFolderContainingAnImage() throws -> URL {
+    let folder = FileManager.default.temporaryDirectory
+        .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try Data([0x00]).write(to: folder.appendingPathComponent("page.png"))
+    return folder.standardizedFileURL
 }
 
 private struct UnusedEngineStub: EngineClient {
