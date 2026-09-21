@@ -25,7 +25,13 @@ final class WorkspaceModel: ObservableObject {
     @Published var outputMode: EngineOutputMode = .vectorAndBitmap
     @Published private(set) var selectedPresetID: String?
     @Published var processingOptions = EngineProcessingOptions()
+    /// Whether the file panel is on screen. Separate from `pendingImport`
+    /// because SwiftUI clears an importer's presentation binding before the
+    /// result arrives, so one value cannot both dismiss the panel and still
+    /// say what it was raised for.
     @Published var isImporting = false
+    /// What the panel was raised for. Cleared once its result is handled.
+    @Published private(set) var pendingImport: WorkspaceImport?
     @Published private(set) var hiddenLayerIDs: Set<String> = []
 
     /// The preflight is specified as read-only and must not start a model, so
@@ -35,7 +41,7 @@ final class WorkspaceModel: ObservableObject {
 
     private let engineProvider: @Sendable () -> any EngineClient
     private let setupStatusDeadline: TimeInterval
-    private let resultsFolder: ResultsFolderAccess
+    let resultsFolder: ResultsFolderAccess
     private var activeEngine: (any EngineClient)?
     private var activeRequestID: UUID?
     private var activeOperation: ActiveOperation?
@@ -49,21 +55,23 @@ final class WorkspaceModel: ObservableObject {
     init(
         engine: any EngineClient,
         folderAuthorizations: FolderAuthorizationStore = FolderAuthorizationStore(),
+        resultsFolder: ResultsFolderAccess? = nil,
         setupStatusDeadline: TimeInterval = WorkspaceModel.defaultSetupStatusDeadline
     ) {
         engineProvider = { engine }
         self.setupStatusDeadline = setupStatusDeadline
-        resultsFolder = ResultsFolderAccess(authorizations: folderAuthorizations)
+        self.resultsFolder = resultsFolder ?? ResultsFolderAccess(authorizations: folderAuthorizations)
     }
 
     init(
         engineProvider: @escaping @Sendable () -> any EngineClient,
         folderAuthorizations: FolderAuthorizationStore = FolderAuthorizationStore(),
+        resultsFolder: ResultsFolderAccess? = nil,
         setupStatusDeadline: TimeInterval = WorkspaceModel.defaultSetupStatusDeadline
     ) {
         self.engineProvider = engineProvider
         self.setupStatusDeadline = setupStatusDeadline
-        resultsFolder = ResultsFolderAccess(authorizations: folderAuthorizations)
+        self.resultsFolder = resultsFolder ?? ResultsFolderAccess(authorizations: folderAuthorizations)
     }
 
     var canScan: Bool {
@@ -139,7 +147,39 @@ final class WorkspaceModel: ObservableObject {
     }
 
     func requestImageImport() {
+        requestPanel(.image)
+    }
+
+    func requestResultsFolderImport() {
+        requestPanel(.resultsFolder)
+    }
+
+    private func requestPanel(_ kind: WorkspaceImport) {
+        pendingImport = kind
         isImporting = true
+    }
+
+    /// The panel closed. Called from the importer's presentation binding,
+    /// which SwiftUI drives itself -- before the result arrives, so this must
+    /// not forget what the panel was for.
+    func importPanelDidDismiss() {
+        isImporting = false
+    }
+
+    /// Handles what the panel returned.
+    func completeImport(with result: Result<[URL], any Error>) {
+        let requested = pendingImport
+        pendingImport = nil
+        isImporting = false
+        guard case let .success(urls) = result, let url = urls.first else { return }
+        switch requested {
+        case .image:
+            loadImage(from: url)
+        case .resultsFolder:
+            resultsFolder.choose(url)
+        case nil:
+            break
+        }
     }
 
     /// Presets the local engine reported during its read-only preflight.

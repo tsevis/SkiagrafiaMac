@@ -4,13 +4,21 @@ import SwiftUI
 struct SkiagrafiaMacApp: App {
     @StateObject private var workspace: WorkspaceModel
     @StateObject private var batch: BatchModel
+    /// One folder, shared. Both workspaces write into it and all three views
+    /// can change it, so separate copies would disagree the moment any
+    /// column did.
+    @StateObject private var resultsFolder: ResultsFolderAccess
 
     init() {
         let engineProvider: @Sendable () -> any EngineClient = { EngineClientFactory.make() }
+        let resultsFolder = ResultsFolderAccess()
+        _resultsFolder = StateObject(wrappedValue: resultsFolder)
         _workspace = StateObject(
-            wrappedValue: WorkspaceModel(engineProvider: engineProvider)
+            wrappedValue: WorkspaceModel(engineProvider: engineProvider, resultsFolder: resultsFolder)
         )
-        _batch = StateObject(wrappedValue: BatchModel(engineProvider: engineProvider))
+        _batch = StateObject(
+            wrappedValue: BatchModel(engineProvider: engineProvider, resultsFolder: resultsFolder)
+        )
     }
 
     /// Shown once per launch, and afterwards only on request. Stored rather
@@ -29,6 +37,7 @@ struct SkiagrafiaMacApp: App {
             AppRootView()
                 .environmentObject(workspace)
                 .environmentObject(batch)
+                .environmentObject(resultsFolder)
                 .frame(minWidth: 1_180, minHeight: 760)
                 .sheet(isPresented: $isShowingSplash) {
                     SplashView { isShowingSplash = false }
@@ -106,6 +115,7 @@ struct SkiagrafiaMacApp: App {
 
         Settings {
             SettingsView()
+                .environmentObject(resultsFolder)
         }
     }
 

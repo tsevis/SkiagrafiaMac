@@ -82,7 +82,7 @@ private func makeFolderContainingAnImage() throws -> URL {
     return folder.standardizedFileURL
 }
 
-private struct UnusedEngineStub: EngineClient {
+struct UnusedEngineStub: EngineClient {
     func setupStatus(id: UUID) -> AsyncThrowingStream<EngineEvent, any Error> {
         AsyncThrowingStream { $0.finish() }
     }

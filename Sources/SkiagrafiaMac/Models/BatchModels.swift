@@ -118,6 +118,8 @@ enum BatchFolderImport: Equatable, Identifiable, Sendable {
     case inputFolder
     /// An existing batch output folder to reopen.
     case existingBatch
+    /// Where this run's finished work should be written.
+    case resultsFolder
 
     var id: Self { self }
 }

@@ -58,7 +58,7 @@ final class BatchModel: ObservableObject {
     private let setupStatusDeadline: TimeInterval
     private let folderAuthorizations: FolderAuthorizationStore
     private var inputFolderAccess: SecurityScopedFolderAccess?
-    private let resultsFolder: ResultsFolderAccess
+    let resultsFolder: ResultsFolderAccess
     private var restoredBatchFolderAccess: SecurityScopedFolderAccess?
     private var activeEngine: (any EngineClient)?
     private var activeRequestID: UUID?
@@ -72,12 +72,13 @@ final class BatchModel: ObservableObject {
     init(
         engineProvider: @escaping @Sendable () -> any EngineClient,
         folderAuthorizations: FolderAuthorizationStore = FolderAuthorizationStore(),
+        resultsFolder: ResultsFolderAccess? = nil,
         setupStatusDeadline: TimeInterval = WorkspaceModel.defaultSetupStatusDeadline
     ) {
         self.engineProvider = engineProvider
         self.folderAuthorizations = folderAuthorizations
         self.setupStatusDeadline = setupStatusDeadline
-        resultsFolder = ResultsFolderAccess(authorizations: folderAuthorizations)
+        self.resultsFolder = resultsFolder ?? ResultsFolderAccess(authorizations: folderAuthorizations)
         recentBatchOutputURLs = BatchRecentHistoryStore.load()
         hasRestorableAuthorizedBatch = folderAuthorizations.hasAuthorization(for: .lastRestoredBatchFolder)
     }
@@ -157,6 +158,10 @@ final class BatchModel: ObservableObject {
         requestFolderPanel(.existingBatch)
     }
 
+    func requestResultsFolderImport() {
+        requestFolderPanel(.resultsFolder)
+    }
+
     private func requestFolderPanel(_ kind: BatchFolderImport) {
         pendingFolderImport = kind
         isChoosingFolder = true
@@ -184,6 +189,8 @@ final class BatchModel: ObservableObject {
             loadFolder(from: url)
         case .existingBatch:
             restoreBatch(from: url)
+        case .resultsFolder:
+            resultsFolder.choose(url)
         case nil:
             break
         }

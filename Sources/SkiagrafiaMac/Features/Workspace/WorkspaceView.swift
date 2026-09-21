@@ -18,15 +18,18 @@ struct WorkspaceView: View {
         .task {
             workspace.refreshEngineStatus()
         }
+        // ONE importer, two destinations: an image to work on and the folder
+        // finished work is written to. A second modifier on this view would
+        // never be presented.
         .fileImporter(
-            isPresented: $workspace.isImporting,
-            allowedContentTypes: [.image],
+            isPresented: Binding(
+                get: { workspace.isImporting },
+                set: { if !$0 { workspace.importPanelDidDismiss() } }
+            ),
+            allowedContentTypes: workspace.pendingImport?.allowsFolders == true ? [.folder] : [.image],
             allowsMultipleSelection: false
         ) { result in
-            guard case let .success(urls) = result, let url = urls.first else {
-                return
-            }
-            workspace.loadImage(from: url)
+            workspace.completeImport(with: result)
         }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -242,6 +245,12 @@ private struct ControlsSidebar: View {
                 Text(workspace.outputMode.detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                ResultsFolderControl(
+                    resultsFolder: workspace.resultsFolder,
+                    isDisabled: workspace.phase.isWorking,
+                    choose: { workspace.requestResultsFolderImport() }
+                )
 
                 ProcessingOptionsControls(
                     options: $workspace.processingOptions,

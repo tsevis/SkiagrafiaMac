@@ -224,3 +224,23 @@ enum WorkspacePhase: Equatable {
         }
     }
 }
+
+/// What the single-image panel is being raised for.
+///
+/// It used to raise one panel for one thing, so a boolean was enough. A
+/// second destination needs the difference carried, because one view presents
+/// only one `fileImporter` and the two differ in what they may select.
+enum WorkspaceImport: Equatable, Identifiable, Sendable {
+    case image
+    /// Where this run's finished work should be written.
+    case resultsFolder
+
+    var id: Self { self }
+
+    var allowsFolders: Bool {
+        switch self {
+        case .image: false
+        case .resultsFolder: true
+        }
+    }
+}

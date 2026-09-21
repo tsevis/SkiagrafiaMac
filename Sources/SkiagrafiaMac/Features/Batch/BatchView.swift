@@ -267,6 +267,12 @@ private struct BatchControlsSidebar: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
+                ResultsFolderControl(
+                    resultsFolder: batch.resultsFolder,
+                    isDisabled: batch.phase.isWorking,
+                    choose: { batch.requestResultsFolderImport() }
+                )
+
                 ProcessingOptionsControls(
                     options: $batch.processingOptions,
                     isDisabled: batch.phase.isWorking
