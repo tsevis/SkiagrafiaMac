@@ -25,8 +25,6 @@ from PIL import Image, ImageFilter
 
 W, H = 2048, 807
 GROUND = (16, 18, 23)
-#: The blue the pipeline's own SVG uses for a traced object.
-MASK = (74, 144, 217)
 OUTLINE = (255, 255, 255)
 
 
@@ -50,12 +48,12 @@ def outlined(tile: Image.Image, width: int = 5) -> Image.Image:
     return out
 
 
-def flat(tile: Image.Image) -> Image.Image:
+def shadow(tile: Image.Image) -> Image.Image:
+    """A soft drop for one layer, so it reads as standing off the ground."""
     alpha = solid(np.array(tile)[..., 3])
-    filled = np.zeros((*alpha.shape, 4), dtype=np.uint8)
-    filled[..., 0], filled[..., 1], filled[..., 2] = MASK
-    filled[..., 3] = alpha
-    return Image.fromarray(filled)
+    dark = np.zeros((*alpha.shape, 4), dtype=np.uint8)
+    dark[..., 3] = alpha
+    return Image.fromarray(dark).filter(ImageFilter.GaussianBlur(9))
 
 
 def fade(image: Image.Image, opacity: float) -> Image.Image:
@@ -113,21 +111,22 @@ def main() -> None:
     for index, tile in enumerate(lifting):
         place(tile, 268, (int(W * 0.395) + index * 138, int(H * 0.40) + index * 96), outlined(tile))
 
-    # The right rank: free of the photograph altogether, and flat. Laid out on
-    # a grid with room between them, because the point is that they are
-    # separate things -- masks that overlap read as one blue shape.
+    # The right rank: the same objects, free of the photograph and standing
+    # apart with their own shadows.
+    #
+    # In colour, not as flat silhouettes. A mask is how the pipeline holds an
+    # object internally; what it hands back is a layer with its own pixels and
+    # its own transparency, and that is the thing worth showing. Drawn flat
+    # and blue they read as damage rather than as output.
     freed = tiles[3:11]
     columns, rows = 4, 2
     left = int(W * 0.615)
     span = (W - left - 90) // columns
     for index, tile in enumerate(freed[: columns * rows]):
         column, row = index % columns, index // columns
-        place(
-            tile,
-            196,
-            (left + column * span + span // 2, int(H * 0.30) + row * 330),
-            fade(flat(tile), 0.94),
-        )
+        centre = (left + column * span + span // 2, int(H * 0.30) + row * 330)
+        place(tile, 196, (centre[0] + 9, centre[1] + 11), fade(shadow(tile), 0.55))
+        place(tile, 196, centre, tile)
 
     # The corner the lockup stands in, darkened so white type stays legible
     # over the photograph without dimming the whole picture.
