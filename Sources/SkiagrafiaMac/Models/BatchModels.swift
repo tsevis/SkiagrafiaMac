@@ -110,3 +110,35 @@ struct BatchLiveMetrics: Equatable {
         return String(seconds / 60) + "m " + String(seconds % 60) + "s"
     }
 }
+
+
+/// The two folder panels the Batch workspace can ask for.
+enum BatchFolderImport: Equatable, Identifiable, Sendable {
+    /// A folder of images to review and process.
+    case inputFolder
+    /// An existing batch output folder to reopen.
+    case existingBatch
+
+    var id: Self { self }
+}
+
+
+/// The two local paths Settings can ask for. Like `BatchFolderImport`, one
+/// value rather than two booleans: SwiftUI presents only one `fileImporter`
+/// per view, so a second modifier is silently inert.
+enum SettingsPathImport: Equatable, Identifiable, Sendable {
+    case helperExecutable
+    case modelsDirectory
+
+    var id: Self { self }
+
+    /// What the panel may select. The helper is a file and the model library
+    /// a folder, which is why these cannot share one importer's configuration
+    /// without carrying the difference here.
+    var allowsFolders: Bool {
+        switch self {
+        case .helperExecutable: false
+        case .modelsDirectory: true
+        }
+    }
+}
