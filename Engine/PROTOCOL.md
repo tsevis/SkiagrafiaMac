@@ -572,14 +572,15 @@ only when that gate rejects an entire image for a confirmed label, keeps the
 single best-localised query instead. A label suggested by the model rather than
 confirmed by the operator sets `requirePresence`, and keeps the strict rule.
 
-**With one exception, recorded rather than hidden.** `requirePresence` is set
-only through `detect_part_instances`, and the core routes part labels there
-only when `qualityProfile` is not `detailed` (`core/detection_policy.py`). At
-`detailed`, model-suggested parts therefore go through the ordinary path with
-`requirePresence` false, so the localisation rescue applies to them. On the
-corpus this rule was measured against, that admits "printer" on `g4cube.png`
-at 0.901 and "mouse" on `imac_dal.png` at 0.946. Closing it belongs in the
-core, not here, because the routing decision is the core's.
+This held at every quality profile except `detailed` until the core was
+corrected. `requirePresence` is set only through `detect_part_instances`, and
+the core used to route part labels there only when `qualityProfile` was not
+`detailed`, so at `detailed` the localisation rescue applied to
+model-suggested parts -- admitting "printer" on `g4cube.png` at 0.901 and
+"mouse" on `imac_dal.png` at 0.946 on the corpus the rule was measured
+against. `core/detection_policy.py` now routes a part there at every profile,
+on the principle that a higher quality setting must not be a more permissive
+one. The sentence above is true as written again.
 
 This selection is not reimplemented here. The worker takes a `--core-directory`
 alongside `--source-directory` and imports `models.sam3_grounding` from the
