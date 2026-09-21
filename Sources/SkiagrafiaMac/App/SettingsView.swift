@@ -14,6 +14,12 @@ struct SettingsView: View {
     @State private var pendingPathImport: SettingsPathImport?
     @State private var isChoosingPath = false
     @State private var selectionError: String?
+    /// Where finished work is written, when one has been chosen. Held as a
+    /// resolved URL rather than a path string because the authorization, not
+    /// the spelling, is what a run needs.
+    @State private var resultsFolderURL: URL?
+
+    private let folderAuthorizations = FolderAuthorizationStore()
 
     var body: some View {
         Form {
@@ -76,6 +82,38 @@ struct SettingsView: View {
                         .foregroundStyle(.red)
                 }
             }
+
+            Section("Results") {
+                LabeledContent("Results folder") {
+                    HStack {
+                        Text(resultsFolderURL?.path ?? defaultResultsFolderDescription)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                            .foregroundStyle(resultsFolderURL == nil ? .secondary : .primary)
+                            .textSelection(.enabled)
+
+                        Button("Choose…") {
+                            pendingPathImport = .resultsFolder
+                            isChoosingPath = true
+                        }
+
+                        if resultsFolderURL != nil {
+                            Button("Use Default") {
+                                folderAuthorizations.clear(.resultsFolder)
+                                resultsFolderURL = nil
+                                selectionError = nil
+                            }
+                        }
+                    }
+                }
+
+                Text("Batch runs are written to a Batch folder inside it, single images to an Exports folder. With nothing chosen both go to the application's own support folder, which is where every run before this one went.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .task {
+            resultsFolderURL = folderAuthorizations.access(for: .resultsFolder)?.url
         }
         .formStyle(.grouped)
         .padding()
@@ -99,9 +137,33 @@ struct SettingsView: View {
                 chooseHelper(url)
             case .modelsDirectory:
                 chooseModelsDirectory(url)
+            case .resultsFolder:
+                chooseResultsFolder(url)
             case nil:
                 break
             }
+        }
+    }
+
+    /// The application's own support folder, named rather than left blank so
+    /// the default is something a person can go and look at.
+    private var defaultResultsFolderDescription: String {
+        guard let root = try? OutputLocation.defaultRoot() else {
+            return "Application Support (default)"
+        }
+        return "\(root.path) (default)"
+    }
+
+    /// Refuses a folder runs could not write into, at the moment of choosing
+    /// rather than at the end of the first run that tried.
+    private func chooseResultsFolder(_ url: URL) {
+        do {
+            try OutputLocation.validate(url)
+            try folderAuthorizations.save(url, for: .resultsFolder, readOnly: false)
+            resultsFolderURL = url.standardizedFileURL
+            selectionError = nil
+        } catch {
+            selectionError = error.localizedDescription
         }
     }
 

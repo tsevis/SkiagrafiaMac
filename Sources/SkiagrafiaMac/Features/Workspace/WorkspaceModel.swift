@@ -35,6 +35,7 @@ final class WorkspaceModel: ObservableObject {
 
     private let engineProvider: @Sendable () -> any EngineClient
     private let setupStatusDeadline: TimeInterval
+    private let resultsFolder: ResultsFolderAccess
     private var activeEngine: (any EngineClient)?
     private var activeRequestID: UUID?
     private var activeOperation: ActiveOperation?
@@ -47,18 +48,22 @@ final class WorkspaceModel: ObservableObject {
 
     init(
         engine: any EngineClient,
+        folderAuthorizations: FolderAuthorizationStore = FolderAuthorizationStore(),
         setupStatusDeadline: TimeInterval = WorkspaceModel.defaultSetupStatusDeadline
     ) {
         engineProvider = { engine }
         self.setupStatusDeadline = setupStatusDeadline
+        resultsFolder = ResultsFolderAccess(authorizations: folderAuthorizations)
     }
 
     init(
         engineProvider: @escaping @Sendable () -> any EngineClient,
+        folderAuthorizations: FolderAuthorizationStore = FolderAuthorizationStore(),
         setupStatusDeadline: TimeInterval = WorkspaceModel.defaultSetupStatusDeadline
     ) {
         self.engineProvider = engineProvider
         self.setupStatusDeadline = setupStatusDeadline
+        resultsFolder = ResultsFolderAccess(authorizations: folderAuthorizations)
     }
 
     var canScan: Bool {
@@ -517,20 +522,14 @@ final class WorkspaceModel: ObservableObject {
     }
 
     private func makeOutputDirectory(for image: ImportedImage, requestID: UUID) throws -> URL {
-        let applicationSupport = try FileManager.default.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        )
         let safeStem = image.url.deletingPathExtension().lastPathComponent
             .replacingOccurrences(of: "/", with: "-")
             .replacingOccurrences(of: ":", with: "-")
-        let folder = applicationSupport
-            .appendingPathComponent("Skiagrafia", isDirectory: true)
-            .appendingPathComponent("Exports", isDirectory: true)
-            .appendingPathComponent("\(safeStem)-\(requestID.uuidString.prefix(8))", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
+        let root = try OutputLocation.resolve(configured: resultsFolder.current())
+        return try OutputLocation.directory(
+            in: root,
+            shelf: .exports,
+            named: "\(safeStem)-\(requestID.uuidString.prefix(8))"
+        )
     }
 }

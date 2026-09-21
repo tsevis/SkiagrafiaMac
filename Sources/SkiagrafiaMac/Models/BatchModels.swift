@@ -129,6 +129,8 @@ enum BatchFolderImport: Equatable, Identifiable, Sendable {
 enum SettingsPathImport: Equatable, Identifiable, Sendable {
     case helperExecutable
     case modelsDirectory
+    /// Where finished work is written.
+    case resultsFolder
 
     var id: Self { self }
 
@@ -138,7 +140,7 @@ enum SettingsPathImport: Equatable, Identifiable, Sendable {
     var allowsFolders: Bool {
         switch self {
         case .helperExecutable: false
-        case .modelsDirectory: true
+        case .modelsDirectory, .resultsFolder: true
         }
     }
 }
