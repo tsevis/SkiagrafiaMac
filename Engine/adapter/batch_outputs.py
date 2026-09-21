@@ -84,6 +84,10 @@ def _batch_status_payload(state: dict[str, Any]) -> dict[str, Any]:
                 "message": job.get("message"),
                 "layerCount": int(job.get("layerCount", 0)),
                 "outputs": job.get("outputs"),
+                # What the pipeline could not do on this image. The core
+                # already collapses repeats to one line with a count, so a
+                # job that rejected ten masks carries one sentence, not ten.
+                "warnings": [str(warning) for warning in job.get("warnings") or []],
             }
         )
     total = len(jobs)

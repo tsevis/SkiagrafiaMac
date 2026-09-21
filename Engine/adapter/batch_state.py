@@ -247,12 +247,17 @@ def _load_batch_state(params: dict[str, Any]) -> tuple[dict[str, Any], Path]:
                 "message": "Previous local outputs are unavailable; ready to process again",
                 "layerCount": 0,
                 "outputs": None,
+                # Warnings describe the attempt that produced those outputs.
+                # Keeping them would report a skipped check against a run that
+                # has not happened yet, and may not skip it.
+                "warnings": [],
             }
         elif status == JobStatus.RUNNING:
             job = {
                 **job,
                 "status": JobStatus.PENDING,
                 "message": "Interrupted before completion; ready to resume",
+                "warnings": [],
             }
         restored_jobs.append(job)
 

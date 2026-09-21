@@ -163,7 +163,11 @@ struct RestoredBatch {
             status: job.status,
             message: job.message,
             layerCount: job.layerCount,
-            outputs: job.outputs
+            outputs: job.outputs,
+            // The two branches above deliberately do not carry these: both
+            // queue the image again, and the warnings describe the attempt
+            // being discarded along with its outputs.
+            warnings: job.warnings ?? []
         )
     }
 }

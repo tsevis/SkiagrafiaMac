@@ -208,8 +208,18 @@ def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, c
                     with contextlib.chdir(job_directory):
                         result = orchestrator.process(staged_source, job_labels)
                     _check_cancelled(cancel_event)
+                    # What the pipeline could not do on this image. The
+                    # single-image path has always emitted these; dropping
+                    # them here made a batch the one place a skipped check
+                    # stayed invisible, which is where it matters most.
+                    warnings = [str(warning) for warning in result.warnings]
                     if result.error:
-                        job = {**job, "status": JobStatus.FAILED, "message": result.error}
+                        job = {
+                            **job,
+                            "status": JobStatus.FAILED,
+                            "message": result.error,
+                            "warnings": warnings,
+                        }
                     else:
                         layers, outputs = _batch_outputs(result, job_directory)
                         job = {
@@ -222,6 +232,7 @@ def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, c
                             ),
                             "layerCount": len(layers),
                             "outputs": outputs,
+                            "warnings": warnings,
                         }
                 except OperationCancelled:
                     raise
@@ -229,6 +240,17 @@ def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, c
                     job = {**job, "status": JobStatus.FAILED, "message": str(exc)}
                 state = _state_with_job(state, position, job)
                 _write_batch_state(output_directory, state)
+                # Named by image: a bare "Could not locate 'computer'" says
+                # nothing useful in a run of 231. This mirrors how
+                # report_progress above attributes its own messages.
+                for warning in job.get("warnings") or []:
+                    _emit_batch_status(
+                        request_id,
+                        state,
+                        f"{Path(job['sourceURL']).name}: {warning}",
+                        fraction_completed=index / total,
+                        kind="warning",
+                    )
                 _emit_batch_status(
                     request_id,
                     state,
@@ -300,6 +322,31 @@ def _batch_resume(request_id: str, params: dict[str, Any], cancel_event: threadi
     _run_batch(request_id, state, output_directory, cancel_event)
 
 
+def _retried_jobs(state: dict[str, Any], retried: set[str]) -> dict[str, Any]:
+    """Queue the named jobs again, as a new state value.
+
+    Their warnings go with their outputs. They describe the attempt that
+    failed, and a retry may well not repeat it, so keeping them would report
+    a problem against a run that has not happened.
+    """
+    return {
+        **state,
+        "jobs": [
+            {
+                **job,
+                "status": JobStatus.PENDING,
+                "message": "Retry requested by the user",
+                "layerCount": 0,
+                "outputs": None,
+                "warnings": [],
+            }
+            if str(job["id"]) in retried
+            else job
+            for job in state["jobs"]
+        ],
+    }
+
+
 def _batch_retry(request_id: str, params: dict[str, Any], cancel_event: threading.Event) -> None:
     state, output_directory = _load_batch_state(params)
     raw_job_ids = params.get("jobIDs", [])
@@ -318,22 +365,7 @@ def _batch_retry(request_id: str, params: dict[str, Any], cancel_event: threadin
     if unavailable:
         raise ValueError("Each retried batch job must currently be failed")
 
-    retried = set(job_ids)
-    state = {
-        **state,
-        "jobs": [
-            {
-                **job,
-                "status": JobStatus.PENDING,
-                "message": "Retry requested by the user",
-                "layerCount": 0,
-                "outputs": None,
-            }
-            if str(job["id"]) in retried
-            else job
-            for job in state["jobs"]
-        ],
-    }
+    state = _retried_jobs(state, set(job_ids))
     _write_batch_state(output_directory, state)
     _emit_batch_status(
         request_id,
