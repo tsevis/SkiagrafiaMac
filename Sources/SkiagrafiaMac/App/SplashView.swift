@@ -203,7 +203,20 @@ struct SplashView: View {
     private var footer: some View {
         VStack(spacing: 0) {
             Divider()
-            HStack(spacing: 14) {
+            HStack(spacing: 10) {
+                // The mark in the window's own bottom-left corner, on the same
+                // 26pt gutter as everything above it. Drawn from the PNG here
+                // rather than composited, because this sits on a plain
+                // background where a view does lay out -- and it is checked by
+                // `theFooterMarkIsTheSameArtworkAsTheLockup`.
+                Image(nsImage: Self.logoImage)
+                    .resizable()
+                    .frame(width: 22, height: 22)
+                    .onTapGesture { openStudio() }
+                    .help("tsevis.com")
+                    .accessibilityLabel("Tsevis Studio — tsevis.com")
+                    .accessibilityAddTraits(.isLink)
+
                 Text("Created by Charis Tsevis, with the help of Claude Code.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
