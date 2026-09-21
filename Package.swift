@@ -11,7 +11,11 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "SkiagrafiaMac",
-            path: "Sources/SkiagrafiaMac"
+            path: "Sources/SkiagrafiaMac",
+            // Loaded by URL rather than by asset name: an asset catalogue in a
+            // SwiftPM target returns an empty Image with no error, which is a
+            // blank splash that every layout assertion still passes.
+            resources: [.copy("Resources")]
         ),
         .testTarget(
             name: "SkiagrafiaMacTests",

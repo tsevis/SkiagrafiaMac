@@ -13,14 +13,28 @@ struct SkiagrafiaMacApp: App {
         _batch = StateObject(wrappedValue: BatchModel(engineProvider: engineProvider))
     }
 
+    /// Shown once per launch, and afterwards only on request. Stored rather
+    /// than shown unconditionally so a relaunch during work does not put a
+    /// window in front of someone every time.
+    @State private var isShowingSplash = true
+
     var body: some Scene {
         WindowGroup("Skiagrafia") {
             AppRootView()
                 .environmentObject(workspace)
                 .environmentObject(batch)
                 .frame(minWidth: 1_180, minHeight: 760)
+                .sheet(isPresented: $isShowingSplash) {
+                    SplashView { isShowingSplash = false }
+                }
         }
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About Skiagrafia") {
+                    isShowingSplash = true
+                }
+            }
+
             CommandGroup(replacing: .newItem) {
                 Button("Open Image…") {
                     workspace.requestImageImport()
