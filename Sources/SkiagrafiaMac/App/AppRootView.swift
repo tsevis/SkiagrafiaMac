@@ -1,6 +1,9 @@
+import AppKit
 import SwiftUI
 
 struct AppRootView: View {
+    @EnvironmentObject private var workspace: WorkspaceModel
+    @EnvironmentObject private var batch: BatchModel
     @AppStorage("workspaceMode") private var workspaceModeRawValue = AppWorkspaceMode.singleImage.rawValue
 
     private var workspaceMode: Binding<AppWorkspaceMode> {
@@ -30,6 +33,64 @@ struct AppRootView: View {
             case .batch:
                 BatchView()
             }
+
+            statusBar
         }
+    }
+
+    /// The studio mark in the window's bottom-left corner, beside what the
+    /// application is currently doing. Follows HipparchusMac: a bar across the
+    /// foot of the window rather than an overlay, so it cannot sit on top of a
+    /// sidebar control or be clipped by one.
+    private var statusBar: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 12) {
+                MakersMark()
+
+                Text(statusText)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+        }
+        .background(.bar)
+    }
+
+    private var statusText: String {
+        switch workspaceMode.wrappedValue {
+        case .singleImage:
+            workspace.phase.title
+        case .batch:
+            batch.phase.title
+        }
+    }
+}
+
+/// The studio mark, and the link to tsevis.com.
+private struct MakersMark: View {
+    @Environment(\.openURL) private var openURL
+
+    /// Measured rather than guessed: matched to the status bar's own type, so
+    /// it stays right if that type ever changes.
+    private static let height: CGFloat = NSFont.preferredFont(
+        forTextStyle: .callout
+    ).capHeight + 8
+
+    var body: some View {
+        Image(nsImage: SplashView.logoImage)
+            .resizable()
+            .frame(width: Self.height, height: Self.height)
+            .onTapGesture {
+                guard let url = URL(string: "https://tsevis.com") else { return }
+                openURL(url)
+            }
+            .help("tsevis.com")
+            .accessibilityLabel("Charis Tsevis — tsevis.com")
+            .accessibilityAddTraits(.isLink)
     }
 }
