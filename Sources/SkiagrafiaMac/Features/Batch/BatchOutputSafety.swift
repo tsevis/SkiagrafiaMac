@@ -19,6 +19,12 @@ enum BatchOutputSafety {
            !isAccessibleLocalFile(svgURL, within: outputs.outputDirectory) {
             return false
         }
+        // An outputs record naming no files at all satisfies allSatisfy
+        // vacuously, so a job with 12 recorded layers and an empty file list
+        // counted as having validated outputs.
+        guard outputs.svgURL != nil || !outputs.tiffURLs.isEmpty else {
+            return false
+        }
         return outputs.tiffURLs.allSatisfy {
             isAccessibleLocalFile($0, within: outputs.outputDirectory)
         }

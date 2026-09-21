@@ -61,8 +61,18 @@ struct BatchLiveMetrics: Equatable {
     let secondsPerJob: TimeInterval
     let estimatedRemainingSeconds: TimeInterval?
 
-    init?(status: EngineBatchStatus, startedAt: Date, now: Date = .now) {
-        let finishedJobs = status.completed + status.failed
+    /// - Parameter finishedBeforeRun: how many jobs were already terminal when
+    ///   this attempt started. `status.completed`/`failed` are whole-batch
+    ///   cumulative counters, so a resume or a retry would otherwise divide
+    ///   this attempt's elapsed time by every image an earlier attempt
+    ///   finished -- reporting minutes of work as seconds.
+    init?(
+        status: EngineBatchStatus,
+        startedAt: Date,
+        now: Date = .now,
+        finishedBeforeRun: Int = 0
+    ) {
+        let finishedJobs = max(0, status.completed + status.failed - finishedBeforeRun)
         let elapsed = now.timeIntervalSince(startedAt)
         guard finishedJobs > 0, elapsed > 0 else {
             return nil

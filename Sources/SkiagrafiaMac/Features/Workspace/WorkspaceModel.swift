@@ -11,6 +11,10 @@ final class WorkspaceModel: ObservableObject {
     @Published private(set) var candidates: [DetectionCandidate] = []
     @Published private(set) var processedLayers: [EngineLayer] = []
     @Published private(set) var outputs: EngineOutputMetadata?
+    /// What the engine said it could not do during the current run. Emitted as
+    /// `warning` events and previously discarded, so a run that degraded
+    /// finished with an unqualified success row.
+    @Published private(set) var runWarnings: [String] = []
     @Published private(set) var phase: WorkspacePhase = .empty
     @Published private(set) var engineReadiness: EngineReadiness = .unknown
     @Published var confirmedLabels: [String] = []
@@ -95,6 +99,38 @@ final class WorkspaceModel: ObservableObject {
             descriptions.append("\(outputs.tiffURLs.count) TIFF \(outputs.tiffURLs.count == 1 ? "layer" : "layers")")
         }
         return descriptions.isEmpty ? "No export files were produced." : descriptions.joined(separator: " · ")
+    }
+
+    /// Whether `exportStatus` reports files that exist. The view renders the
+    /// status with a green check, which over "No export files were produced"
+    /// is a success badge on a failure.
+    /// What to say about a drawn box, without asserting a backend the
+    /// preflight has not answered for. `usesMLXSAM3` is false for `unknown`,
+    /// `checking` and `unavailable` alike, and the view turned that false into
+    /// the positive claim that SAM 2.1 would receive the prompt.
+    var manualBoxBackendDescription: String {
+        let opening = "Draw an explicit box when text detection misses an object."
+        switch engineReadiness {
+        case let .ready(status), let .needsAttention(status):
+            switch status.effectiveSegmentationBackend {
+            case "mlx-sam3":
+                return opening + " MLX SAM 3 receives it as a real geometric prompt."
+            case "sam2":
+                return opening + " The local engine uses it as a real SAM 2.1 prompt."
+            default:
+                return opening + " The local engine reports its segmentation backend as "
+                    + "\(status.effectiveSegmentationBackend)."
+            }
+        case .unknown, .checking:
+            return opening + " Check Local Engine to see which backend will receive it."
+        case .unavailable:
+            return opening + " The local engine is unavailable, so no backend will receive it yet."
+        }
+    }
+
+    var exportProducedFiles: Bool {
+        guard let outputs else { return false }
+        return outputs.svgURL != nil || !outputs.tiffURLs.isEmpty
     }
 
     func requestImageImport() {
@@ -394,13 +430,20 @@ final class WorkspaceModel: ObservableObject {
             activeRequestID = nil
             activeOperation = nil
             activeEngine = nil
-            phase = operation == .process
-                ? .processed(message: event.message)
-                : .ready
+            if operation == .process {
+                phase = .processed(message: event.message)
+            } else {
+                // A scan that found nothing says so in its message; dropping it
+                // left the sidebar reading "Ready to scan" with no explanation.
+                phase = .ready
+                if candidates.isEmpty, !event.message.isEmpty {
+                    runWarnings.append(event.message)
+                }
+            }
         case .warning:
-            // The final success state includes durable output metadata; a
-            // warning is deliberately non-blocking while a run is in flight.
-            break
+            // Non-blocking while a run is in flight, but kept: a completed run
+            // that degraded had no way at all to say so.
+            runWarnings.append(event.message)
         case .unknown:
             // A kind added by a newer helper. Not terminal, so the run
             // continues and its own terminal event still arrives.
@@ -424,7 +467,12 @@ final class WorkspaceModel: ObservableObject {
         activeOperation = nil
         activeEngine = nil
         if phase.isWorking {
-            phase = .ready
+            // The batch model reports this; here the user watched
+            // "Processing 40%" become "Ready to scan" with no outputs and no
+            // explanation.
+            phase = .failed(
+                message: "The local engine helper ended without a terminal event."
+            )
         }
     }
 
@@ -464,6 +512,8 @@ final class WorkspaceModel: ObservableObject {
         processedLayers = []
         outputs = nil
         hiddenLayerIDs = []
+        // They describe the run whose results are being discarded.
+        runWarnings = []
     }
 
     private func makeOutputDirectory(for image: ImportedImage, requestID: UUID) throws -> URL {

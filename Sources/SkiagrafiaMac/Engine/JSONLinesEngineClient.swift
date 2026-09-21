@@ -270,13 +270,31 @@ private final class EngineProcessSession: @unchecked Sendable {
 
     func write(_ request: EngineWireRequest) throws {
         let data = try JSONEncoder().encode(request)
+        // The handle is copied out under the lock and written to OUTSIDE it.
+        // A request larger than the pipe buffer blocks until the helper
+        // drains it, and holding the lock across that blocked write made
+        // cancel() -- which is @MainActor and needs the same lock -- freeze
+        // the UI until the helper read its stdin.
         lock.lock()
-        defer { lock.unlock() }
-        guard let input else {
+        let handle = input
+        lock.unlock()
+        guard let handle else {
             throw EngineClientError.processFailed("The local engine input pipe closed unexpectedly.")
         }
-        input.write(data)
-        input.write(Data([0x0A]))
+        try Self.write(data + Data([0x0A]), to: handle)
+    }
+
+    /// `FileHandle.write(_:)` raises an Objective-C exception on a closed
+    /// pipe, which Swift cannot catch: a helper that exits early took the app
+    /// down with it instead of reporting its exit status.
+    private static func write(_ data: Data, to handle: FileHandle) throws {
+        do {
+            try handle.write(contentsOf: data)
+        } catch {
+            throw EngineClientError.processFailed(
+                "The local engine helper stopped reading its input: \(error.localizedDescription)"
+            )
+        }
     }
 
     func sendCancellation() {
@@ -289,11 +307,13 @@ private final class EngineProcessSession: @unchecked Sendable {
         let request = EngineWireRequest(method: .cancel, params: CancelRequest(requestID: requestID))
         // An unencodable cancel request must still escalate below, so a
         // failure here is not a reason to leave the helper running.
-        if let data = try? JSONEncoder().encode(request) {
-            input.write(data)
-            input.write(Data([0x0A]))
-        }
+        let handle = input
         lock.unlock()
+        if let data = try? JSONEncoder().encode(request) {
+            // Best effort: the escalation below is what guarantees the helper
+            // stops, so a pipe that is already gone is not an error here.
+            try? Self.write(data + Data([0x0A]), to: handle)
+        }
 
         // Cancellation stays cooperative, as the protocol specifies, but it is
         // no longer unbounded: a helper that cannot reach its own cancel point
@@ -310,9 +330,15 @@ private final class EngineProcessSession: @unchecked Sendable {
         lock.lock()
         let running = process
         process = nil
-        if running != nil { terminated = true }
         lock.unlock()
         guard let running, running.isRunning else { return }
+        // Recorded only when a process was actually still running and is being
+        // stopped. Setting it for one that had already exited on its own made
+        // the run report "did not stop when it was cancelled" after a clean,
+        // timely cancellation.
+        lock.lock()
+        terminated = true
+        lock.unlock()
         running.terminate()
     }
 

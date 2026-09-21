@@ -117,6 +117,18 @@ private struct BatchControlsSidebar: View {
                         batch.restoreLastAuthorizedBatchIfAvailable()
                     }
                 }
+                if let guideWarning = batch.domainGuideWarning {
+                    Label(guideWarning, systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let templatesError = batch.templatesError {
+                    Label(templatesError, systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let message = batch.folderAuthorizationMessage {
                     Text(message)
                         .font(.caption2)
@@ -362,6 +374,7 @@ private struct BatchOverview: View {
 }
 
 private struct BatchStatusSummary: View {
+    @EnvironmentObject private var batch: BatchModel
     let status: EngineBatchStatus?
     let phase: BatchPhase
     let metrics: BatchLiveMetrics?
@@ -404,6 +417,15 @@ private struct BatchStatusSummary: View {
                         Label(warningSummary, systemImage: "exclamationmark.triangle")
                             .font(.caption)
                             .foregroundStyle(.orange)
+                    }
+                    // A job that has not yet been written to the manifest still
+                    // reports as it happens; without this the live stream was
+                    // silent until the run ended.
+                    if let liveWarning = batch.runWarnings.last {
+                        Text(liveWarning)
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                            .lineLimit(2)
                     }
                 }
                 Spacer(minLength: 0)
