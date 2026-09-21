@@ -31,13 +31,22 @@ struct PersistedBatchJob: Decodable {
     let warnings: [String]?
 }
 
-enum BatchRestoreError: LocalizedError {
+enum BatchRestoreError: LocalizedError, Equatable {
     case invalidState
+    /// The manifest records a different home for itself. Eight causes used to
+    /// collapse into `invalidState`, and this is the one that is recoverable
+    /// and the user's own doing -- security-scoped bookmarks follow a moved
+    /// folder, so the app reopens it and then denies it is a batch.
+    case movedFromRecordedLocation
 
     var errorDescription: String? {
         switch self {
         case .invalidState:
             "The folder does not contain a valid native batch manifest."
+        case .movedFromRecordedLocation:
+            """
+            This batch was created in a different folder and has been moved or             copied. A batch records where its outputs live, so it can only be             reopened from that location.
+            """
         }
     }
 }

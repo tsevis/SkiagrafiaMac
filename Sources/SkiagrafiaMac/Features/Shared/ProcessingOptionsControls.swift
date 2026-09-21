@@ -34,22 +34,25 @@ struct ProcessingOptionsControls: View {
         .pickerStyle(.menu)
         .disabled(isDisabled)
 
-        Toggle(
-            "Discover child parts",
-            isOn: Binding(
-                get: { options.discoverParts ?? true },
-                set: { options.discoverParts = $0 }
-            )
-        )
+        // Pickers rather than toggles, for the same reason the two above are:
+        // nil means "use whatever preferences.json says", and a Toggle has no
+        // position for that. Rendering nil as `?? true` showed an unset value
+        // as a definite ON that may not be what the pipeline does, and once
+        // touched there was no way back to unset.
+        Picker("Discover child parts", selection: $options.discoverParts) {
+            Text("From preferences").tag(Bool?.none)
+            Text("On").tag(Bool?.some(true))
+            Text("Off").tag(Bool?.some(false))
+        }
+        .pickerStyle(.menu)
         .disabled(isDisabled)
 
-        Toggle(
-            "Preserve fine paths",
-            isOn: Binding(
-                get: { options.preservePathDetail ?? true },
-                set: { options.preservePathDetail = $0 }
-            )
-        )
+        Picker("Preserve fine paths", selection: $options.preservePathDetail) {
+            Text("From preferences").tag(Bool?.none)
+            Text("On").tag(Bool?.some(true))
+            Text("Off").tag(Bool?.some(false))
+        }
+        .pickerStyle(.menu)
         .disabled(isDisabled)
 
         Text("Anything left on “From preferences” follows the Python application's settings; this app never edits that file.")

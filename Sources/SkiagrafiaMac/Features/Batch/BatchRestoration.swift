@@ -25,15 +25,36 @@ struct RestoredBatch {
 
     var imageURLs: [URL] { status.jobs.map(\.sourceURL) }
 
+    /// Manifest URLs put in the form the rest of the app compares against.
+    /// `loadFolder` standardizes, `excludedLabels(for:)` standardizes on read,
+    /// and the Triage guards test membership with the standardized URL -- so a
+    /// manifest holding `/private/var/...` produced a card whose every Triage
+    /// menu item was a silent no-op.
+    private static func standardized(_ job: EngineBatchJob) -> EngineBatchJob {
+        EngineBatchJob(
+            id: job.id,
+            sourceURL: job.sourceURL.standardizedFileURL,
+            status: job.status,
+            message: job.message,
+            layerCount: job.layerCount,
+            outputs: job.outputs,
+            warnings: job.warnings
+        )
+    }
+
     init(directory: URL) throws {
         let stateURL = directory.appendingPathComponent("native-batch-state.json")
         let state = try JSONDecoder().decode(
             PersistedBatchState.self, from: Data(contentsOf: stateURL)
         )
         let outputDirectory = directory.standardizedFileURL
-        guard state.version == 1,
-              state.outputDirectory.standardizedFileURL == outputDirectory,
-              state.inputDirectoryURL.isFileURL,
+        guard state.version == 1 else {
+            throw BatchRestoreError.invalidState
+        }
+        guard state.outputDirectory.standardizedFileURL == outputDirectory else {
+            throw BatchRestoreError.movedFromRecordedLocation
+        }
+        guard state.inputDirectoryURL.isFileURL,
               !state.jobs.isEmpty,
               state.jobs.allSatisfy({ $0.sourceURL.isFileURL }),
               state.knowledgePackURL.map({
@@ -48,7 +69,7 @@ struct RestoredBatch {
         }
         let exclusions = try Self.exclusions(in: state.jobs, within: labels)
         let policies = try Self.selectionPolicies(in: state.jobs, within: labels, excluding: exclusions)
-        let jobs = state.jobs.map { Self.restored($0, within: outputDirectory) }
+        let jobs = state.jobs.map { Self.standardized(Self.restored($0, within: outputDirectory)) }
 
         let completed = jobs.filter { $0.status == .complete }.count
         let failed = jobs.filter { $0.status == .failed }.count
