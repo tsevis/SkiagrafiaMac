@@ -20,8 +20,12 @@ final class BatchModel: ObservableObject {
     /// What the most recently adopted template asked for and this app does not
     /// apply. Shown rather than swallowed.
     @Published private(set) var appliedTemplateUnsupported: [EngineTemplateUnsupportedSetting] = []
-    @Published var isImportingFolder = false
-    @Published var isRestoringBatch = false
+    /// Which folder panel the workspace is asking for, if any.
+    ///
+    /// One value rather than two booleans, because SwiftUI presents only one
+    /// `fileImporter` per view: the second modifier shadowed the first, so
+    /// "Choose Folder…" set a flag nothing was listening to.
+    @Published var pendingFolderImport: BatchFolderImport?
     @Published private(set) var phase: BatchPhase = .empty
     @Published private(set) var engineReadiness: EngineReadiness = .unknown
     @Published private(set) var batchStatus: EngineBatchStatus?
@@ -133,11 +137,11 @@ final class BatchModel: ObservableObject {
     }
 
     func requestFolderImport() {
-        isImportingFolder = true
+        pendingFolderImport = .inputFolder
     }
 
     func requestExistingBatchImport() {
-        isRestoringBatch = true
+        pendingFolderImport = .existingBatch
     }
 
     func loadFolder(from url: URL) {

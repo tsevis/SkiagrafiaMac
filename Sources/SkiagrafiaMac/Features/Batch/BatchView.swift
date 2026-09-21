@@ -20,21 +20,27 @@ struct BatchView: View {
             batch.refreshTemplates()
             batch.restoreLastAuthorizedInputFolderIfAvailable()
         }
+        // ONE importer. Two of them on the same view meant SwiftUI presented
+        // only one, and "Choose Folder…" silently did nothing.
         .fileImporter(
-            isPresented: $batch.isImportingFolder,
+            isPresented: Binding(
+                get: { batch.pendingFolderImport != nil },
+                set: { if !$0 { batch.pendingFolderImport = nil } }
+            ),
             allowedContentTypes: [.folder],
             allowsMultipleSelection: false
         ) { result in
+            let requested = batch.pendingFolderImport
+            batch.pendingFolderImport = nil
             guard case let .success(urls) = result, let url = urls.first else { return }
-            batch.loadFolder(from: url)
-        }
-        .fileImporter(
-            isPresented: $batch.isRestoringBatch,
-            allowedContentTypes: [.folder],
-            allowsMultipleSelection: false
-        ) { result in
-            guard case let .success(urls) = result, let url = urls.first else { return }
-            batch.restoreBatch(from: url)
+            switch requested {
+            case .inputFolder:
+                batch.loadFolder(from: url)
+            case .existingBatch:
+                batch.restoreBatch(from: url)
+            case nil:
+                break
+            }
         }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {

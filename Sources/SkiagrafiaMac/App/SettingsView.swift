@@ -7,8 +7,7 @@ struct SettingsView: View {
     @AppStorage("developmentSegmentationBackend") private var developmentSegmentationBackend = "automatic"
     @AppStorage("developmentVLMBackend") private var developmentVLMBackend = "automatic"
     @AppStorage("mlxPythonPath") private var mlxPythonPath = ""
-    @State private var isChoosingHelper = false
-    @State private var isChoosingModelsDirectory = false
+    @State private var pendingPathImport: SettingsPathImport?
     @State private var selectionError: String?
 
     var body: some View {
@@ -18,7 +17,7 @@ struct SettingsView: View {
                     HStack {
                         TextField("Not configured", text: $modelsDirectory)
                         Button("Choose…") {
-                            isChoosingModelsDirectory = true
+                            pendingPathImport = .modelsDirectory
                         }
                     }
                 }
@@ -26,7 +25,7 @@ struct SettingsView: View {
                     HStack {
                         TextField("Use bundled development helper", text: $engineHelperPath)
                         Button("Choose…") {
-                            isChoosingHelper = true
+                            pendingPathImport = .helperExecutable
                         }
                         if !engineHelperPath.isEmpty {
                             Button("Use Bundled") {
@@ -74,21 +73,27 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .padding()
         .frame(width: 560)
+        // ONE importer: a second on the same view is never presented, so the
+        // helper picker and the model-library picker could not both work.
         .fileImporter(
-            isPresented: $isChoosingHelper,
-            allowedContentTypes: [.item],
+            isPresented: Binding(
+                get: { pendingPathImport != nil },
+                set: { if !$0 { pendingPathImport = nil } }
+            ),
+            allowedContentTypes: pendingPathImport?.allowsFolders == true ? [.folder] : [.item],
             allowsMultipleSelection: false
         ) { result in
+            let requested = pendingPathImport
+            pendingPathImport = nil
             guard case let .success(urls) = result, let url = urls.first else { return }
-            chooseHelper(url)
-        }
-        .fileImporter(
-            isPresented: $isChoosingModelsDirectory,
-            allowedContentTypes: [.folder],
-            allowsMultipleSelection: false
-        ) { result in
-            guard case let .success(urls) = result, let url = urls.first else { return }
-            chooseModelsDirectory(url)
+            switch requested {
+            case .helperExecutable:
+                chooseHelper(url)
+            case .modelsDirectory:
+                chooseModelsDirectory(url)
+            case nil:
+                break
+            }
         }
     }
 
