@@ -20,6 +20,17 @@ cp "${project_root}/Scripts/Info.plist" "${contents_path}/Info.plist"
 # layer this pipeline produced; regenerating is a deliberate act, so the build
 # copies the committed files rather than running the generator.
 cp "${project_root}/Resources/AppIcon.icns" "${contents_path}/Resources/AppIcon.icns"
+
+# The SwiftPM resource bundle. Without it `Bundle.module` resolves only while
+# the build directory is still beside the app, so a copied or installed bundle
+# loses its artwork -- silently, because a missing image renders as nothing.
+resource_bundle="$(dirname "${binary_path}")/SkiagrafiaMac_SkiagrafiaMac.bundle"
+if [[ ! -d "${resource_bundle}" ]]; then
+    print -u2 "Missing ${resource_bundle}; build the package before assembling the app."
+    exit 70
+fi
+rm -rf "${contents_path}/Resources/SkiagrafiaMac_SkiagrafiaMac.bundle"
+cp -R "${resource_bundle}" "${contents_path}/Resources/"
 rm -rf "${engine_resources_path}"
 mkdir -p "${engine_resources_path}"
 install -m 755 "${project_root}/Engine/run-development-engine.sh" "${engine_resources_path}/run-development-engine.sh"
