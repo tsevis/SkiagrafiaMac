@@ -270,7 +270,13 @@ final class BatchModel: ObservableObject {
             liveMetrics = nil
             runStartedAt = nil
             if restored.status.remaining > 0 {
-                phase = .cancelled
+                // A manifest whose jobs are all still pending was never
+                // started, and "Batch cancelled" claims an event that did not
+                // happen. Both are resumable, which is why they shared a case.
+                let neverStarted = restored.status.jobs.allSatisfy { $0.status == .pending }
+                phase = neverStarted
+                    ? .restored(remaining: restored.status.remaining)
+                    : .cancelled
             } else {
                 phase = .completed(
                     message: """

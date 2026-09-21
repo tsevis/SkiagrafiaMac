@@ -289,11 +289,17 @@ struct EngineProtocolTests {
         #expect(batch.selection(for: "product", sourceURL: sourceURL) == .largest)
         #expect(batch.batchStatus?.remaining == 1)
         #expect(batch.outputDirectoryURL == outputDirectory)
-        if case .cancelled = batch.phase {
-            // The native manifest has resumeable work, so this is expected.
+        // A manifest whose jobs are all still pending was never started, so
+        // it restores as `restored` rather than `cancelled`, which would
+        // claim an event that did not happen. Both are resumable.
+        if case let .restored(remaining) = batch.phase {
+            #expect(remaining == 1)
         } else {
             Issue.record("A pending local batch should restore into its resumeable state.")
         }
+        // canResume additionally requires a ready engine, which this offline
+        // test does not provide; the phase is what is under test here.
+        #expect(batch.batchStatus?.remaining == 1)
     }
 
     @Test func batchMetricsUseOnlyFinishedJobsAndMeasuredElapsedTime() {

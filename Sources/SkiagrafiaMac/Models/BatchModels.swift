@@ -21,6 +21,10 @@ enum BatchPhase: Equatable {
     case ready(imageCount: Int)
     case running(progress: Double?, message: String)
     case cancelled
+    /// Reopened from its folder with work still to do. Distinct from
+    /// `cancelled`, which claims an event that a never-started batch did not
+    /// have, and from `ready`, which invites starting rather than resuming.
+    case restored(remaining: Int)
     case completed(message: String)
     case failed(message: String)
 
@@ -40,6 +44,9 @@ enum BatchPhase: Equatable {
             }
         case .cancelled:
             "Batch cancelled; unfinished images can be resumed"
+        case let .restored(remaining):
+            String(remaining) + " local image" + (remaining == 1 ? "" : "s")
+                + " still to process; resume when ready"
         case let .completed(message), let .failed(message):
             message
         }
