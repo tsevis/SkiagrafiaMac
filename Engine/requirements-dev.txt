@@ -1,0 +1,19 @@
+# What it takes to RUN the engine's tests. There was no declaration of any
+# kind in this repository before 2026-09-21 -- no pyproject, no requirements,
+# no conftest -- so the only record of what the engine needs was the import
+# that failed when it was missing.
+
+# The engine's own, imported by `skiagrafia_engine.py`.
+numpy
+pillow
+
+# NOT the engine's. `Engine/adapter/batch_run.py` inserts the sibling
+# Skiagrafia checkout on `sys.path`, and two tests reach through it into
+# `core/batch_template.py`, which imports pydantic. That repository declares
+# `pydantic>=2.0` itself; this line exists because without it those two tests
+# fail here with `ModuleNotFoundError: No module named 'pydantic'` and the
+# other 48 pass, which reads as a partial suite rather than a missing
+# dependency.
+pydantic>=2.0
+
+pytest
