@@ -29,7 +29,10 @@ struct SplashView: View {
     }
 
     static let keyArtImage = resource("SplashKeyArt", "png") ?? NSImage()
-    static let logoImage = resource("TVDLogo", "pdf") ?? NSImage()
+    // A PNG, not the PDF it was drawn as: `Image(nsImage:).resizable()` does
+    // not reliably draw a PDF-backed NSImage, and the failure is silent --
+    // the lockup renders with the type and no mark beside it.
+    static let logoImage = resource("TVDLogo", "png") ?? NSImage()
 
     private static let titleSize: CGFloat = 38
     private static let subtitleSize: CGFloat = 13
@@ -89,6 +92,49 @@ struct SplashView: View {
 
     static var logoFrameHeight: CGFloat { logoHeight / logoInkFraction }
 
+    /// The mark's own proportions, so the frame reserves real width for it.
+    /// A height-only frame leaves `scaledToFit` to be given a width by the
+    /// parent, and an HStack that proposes zero draws nothing at all.
+    static let logoAspect: CGFloat = {
+        let size = logoImage.size
+        guard size.height > 0 else { return 1 }
+        return size.width / size.height
+    }()
+
+    /// The studio mark is composited into the key art itself, at 26pt from
+    /// the left and 22pt from the bottom, 51pt tall.
+    ///
+    /// **Drawn into the bitmap rather than laid out beside the type.** Four
+    /// attempts to place it as its own view -- baseline alignment, bottom
+    /// alignment, a derived frame, a literal frame -- all rendered nothing at
+    /// all, silently, while the type beside it laid out correctly. A picture
+    /// that is part of the picture cannot fail to appear.
+    ///
+    /// This view is the click target over it, and nothing else: it is
+    /// transparent, and its geometry is the one thing that has to stay in
+    /// step with `Scripts/make-keyart.py`.
+    static let markInset: CGFloat = 26
+    static let markBottom: CGFloat = 22
+    static let markHeight: CGFloat = 51
+    static let markWidth: CGFloat = 52
+
+    private var studioMarkHitTarget: some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .frame(width: Self.markWidth, height: Self.markHeight)
+            .onTapGesture { openStudio() }
+            .help("tsevis.com")
+            .accessibilityLabel("Tsevis Studio — tsevis.com")
+            .accessibilityAddTraits(.isLink)
+            .padding(.leading, Self.markInset)
+            .padding(.bottom, Self.markBottom)
+    }
+
+    private func openStudio() {
+        guard let url = URL(string: "https://tsevis.com") else { return }
+        openURL(url)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             keyArt
@@ -111,23 +157,14 @@ struct SplashView: View {
                 .frame(height: 260)
                 .clipped()
 
-            // `.lastTextBaseline` puts the mark's bottom edge on the
-            // subtitle's baseline -- a view with no text of its own reports
-            // its bottom for that guide -- so the logo occupies exactly the
-            // block the two lines of type describe.
-            HStack(alignment: .lastTextBaseline, spacing: 13) {
-                Button {
-                    guard let url = URL(string: "https://tsevis.com") else { return }
-                    openURL(url)
-                } label: {
-                    Image(nsImage: Self.logoImage)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(height: Self.logoFrameHeight)
-                }
-                .buttonStyle(.plain)
-                .help("tsevis.com")
-                .accessibilityLabel("Tsevis Studio — tsevis.com")
+            // Bottom-aligned with an explicit size rather than baseline
+            // alignment: an Image has no text baseline, and in this stack it
+            // was given a zero-width proposal and drawn as nothing at all --
+            // silently, with the type still laid out correctly beside it.
+            HStack(alignment: .bottom, spacing: 0) {
+                // The width the mark occupies in the artwork, plus its gap, so
+                // the type sits beside it rather than over it.
+                Spacer().frame(width: Self.markInset + Self.markWidth + 13)
 
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Skiagrafia")
@@ -137,25 +174,30 @@ struct SplashView: View {
                         .font(.system(size: Self.subtitleSize))
                         .opacity(0.86)
                 }
+
                 Spacer(minLength: 0)
             }
             .foregroundStyle(.white)
-            .padding(.horizontal, 26)
+            .padding(.trailing, 26)
             .padding(.bottom, 22)
         }
         .frame(height: 260)
+        .overlay(alignment: .bottomLeading) { studioMarkHitTarget }
     }
 
     private var about: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(Self.explanation)
-                .font(.system(size: 12.5))
-                .lineSpacing(2.5)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 26)
-        .padding(.top, 20)
+        Text(Self.explanation)
+            .font(.system(size: 12.5))
+            .lineSpacing(3)
+            // Ragged right, not justified: justification in a narrow measure
+            // opens rivers, and this paragraph is 66 characters wide.
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // The same 26pt gutter as the lockup above and the footer below,
+            // so all three left edges line up down the window.
+            .padding(.horizontal, 26)
+            .padding(.top, 20)
     }
 
     private var footer: some View {

@@ -36,3 +36,17 @@ struct SplashArtTests {
         #expect(SplashView.logoHeight < 80)
     }
 }
+
+/// The mark must reserve real width, or it draws as nothing.
+struct SplashLockupTests {
+    @Test func theFixedMarkFrameStillMatchesWhatTheArtworkMeasures() {
+        // The frame is literal because a derived one collapsed on the first
+        // layout pass. These check the literals have not drifted away from
+        // the artwork they were taken from -- if the logo is replaced with one
+        // cropped differently, this is what says so.
+        #expect(abs(SplashView.markHeight - SplashView.logoFrameHeight) < 3)
+        #expect(abs(SplashView.markWidth - SplashView.markHeight * SplashView.logoAspect) < 3)
+        #expect(SplashView.logoAspect > 0.5)
+        #expect(SplashView.logoAspect < 2.0)
+    }
+}
