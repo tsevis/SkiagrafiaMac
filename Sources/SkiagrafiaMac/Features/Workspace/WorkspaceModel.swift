@@ -401,6 +401,10 @@ final class WorkspaceModel: ObservableObject {
             // The final success state includes durable output metadata; a
             // warning is deliberately non-blocking while a run is in flight.
             break
+        case .unknown:
+            // A kind added by a newer helper. Not terminal, so the run
+            // continues and its own terminal event still arrives.
+            break
         case .cancelled:
             activeRequestID = nil
             activeOperation = nil
@@ -445,7 +449,7 @@ final class WorkspaceModel: ObservableObject {
         case .failed:
             setupStatusRequestID = nil
             engineReadiness = .unavailable(event.message)
-        case .started, .progress, .candidates, .layers, .warning, .cancelled:
+        case .started, .progress, .candidates, .layers, .warning, .cancelled, .unknown:
             break
         }
     }

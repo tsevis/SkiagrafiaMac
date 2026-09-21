@@ -163,6 +163,9 @@ annotation or a fabricated mask.
 `knowledgePackURL` follows the same rule as in `scan` and is passed to the
 existing local orchestrator, which the batch path has always done.
 
+`presetID` is accepted here on the same terms as in `scan`, and is frozen by
+`batchStart` the same way.
+
 `processingOptions` is optional and carries per-run pipeline settings. Every
 one of them already reaches the pipeline through the local core's
 `preferences.json`, which the helper never edits, so an absent or `null`
@@ -181,6 +184,8 @@ ignored.
 | `lengthThreshold` | number, 2.0–8.0 |
 | `boxThreshold` | number, 0.01–1.0 |
 | `textThreshold` | number, 0.01–1.0 |
+| `fallbackMode` | `adaptive_auto`, `always_enrich`, `moondream_only` |
+| `enableTiledFallback` | boolean |
 
 The profile values are the ones the core's own preferences window offers, and
 the numeric ranges are the ones `core.batch_template.BatchTemplate` documents
@@ -289,9 +294,11 @@ remain visible as failed rather than being reported as successful.
 
 Retries only jobs that are currently recorded as `failed` in a native batch
 manifest. The caller sends explicit IDs, so completed images and jobs that are
-already pending cannot be re-run by accident. The helper resets only those
-failed entries to pending, persists the change, and then processes them with
-the same real local pipeline.
+already pending cannot be re-run by accident. Duplicate identifiers are
+rejected rather than de-duplicated. The helper resets only those failed
+entries to pending, persists the change, and then processes them with the
+same real local pipeline; a retried job drops the warnings of the attempt
+that failed, along with its outputs.
 
 ```json
 {
@@ -309,9 +316,12 @@ the same real local pipeline.
 
 Send this as a second JSON line on the stdin of an active `scan`, `process`,
 `batchStart`, `batchResume`, or `batchRetry` helper. `id` identifies this cancellation request; `params.requestID` identifies
-the operation to stop. The cancellation request itself receives its own
-`started` / terminal acknowledgement. The active operation receives the
-terminal `cancelled` event.
+the operation to stop. An ACCEPTED cancellation receives its own `started`
+and terminal acknowledgement, and the active operation receives the terminal
+`cancelled` event. A cancellation rejected for an unsupported version or a
+`requestID` that does not match the active operation receives a `failed`
+event with no preceding `started`, so a client pairing the two must tolerate
+an unmatched terminal for its own cancel id.
 
 ```json
 {
@@ -372,7 +382,7 @@ to an empty list.
 
 ```json
 {
-  "id": "layer-001-monitor",
+  "id": "object-001-monitor",
   "label": "monitor",
   "role": "parent",
   "parentID": null,
@@ -380,7 +390,7 @@ to an empty list.
   "confidence": 0.91,
   "source": "grounded-sam",
   "boundingBox": {"x": 0.1, "y": 0.2, "width": 0.5, "height": 0.4},
-  "maskURL": "file:///path/to/layer-001-monitor_mask.png",
+  "maskURL": "file:///path/to/object-001-monitor_mask.png",
   "alphaURL": "file:///path/to/source_layer-001-monitor.tiff"
 }
 ```
@@ -431,7 +441,7 @@ local output directory.
       "outputs": {
         "outputDirectory": "file:///path/to/Skiagrafia/Batch/batch-BD821517/jobs/image-0001-7db2c9d5a86c",
         "svgURL": "file:///path/to/Skiagrafia/Batch/batch-BD821517/jobs/image-0001-7db2c9d5a86c/product-a.svg",
-        "tiffURLs": ["file:///path/to/Skiagrafia/Batch/batch-BD821517/jobs/image-0001-7db2c9d5a86c/product-a_layer-001.tiff"]
+        "tiffURLs": ["file:///path/to/Skiagrafia/Batch/batch-BD821517/jobs/image-0001-7db2c9d5a86c/product-a_object-001-monitor.tiff"]
       }
     }
   ]
@@ -520,6 +530,12 @@ is also the honest answer when the core cannot be imported.
 separate the running helper, locked Python 3.13 runtime, local model library,
 semantic VLM route, and (only when selected) MLX SAM 3 requirements. Each
 component `state` is
+The components are the development helper, the local Python core
+(`legacy-source`), the Python 3.13 runtime, the model library, the semantic
+VLM route, and MLX SAM 3. The MLX component is always present: when another
+backend is selected it carries the state `notRequired` rather than being
+omitted.
+
 `ready`, `warning`, `error`, or `notRequired`. An unavailable helper cannot
 emit `setupStatus`; in that case the native client reports the helper launch
 failure directly and must not claim that any other component was checked.
@@ -555,6 +571,15 @@ veto. The worker therefore keeps the presence rule as its primary gate and,
 only when that gate rejects an entire image for a confirmed label, keeps the
 single best-localised query instead. A label suggested by the model rather than
 confirmed by the operator sets `requirePresence`, and keeps the strict rule.
+
+**With one exception, recorded rather than hidden.** `requirePresence` is set
+only through `detect_part_instances`, and the core routes part labels there
+only when `qualityProfile` is not `detailed` (`core/detection_policy.py`). At
+`detailed`, model-suggested parts therefore go through the ordinary path with
+`requirePresence` false, so the localisation rescue applies to them. On the
+corpus this rule was measured against, that admits "printer" on `g4cube.png`
+at 0.901 and "mouse" on `imac_dal.png` at 0.946. Closing it belongs in the
+core, not here, because the routing decision is the core's.
 
 This selection is not reimplemented here. The worker takes a `--core-directory`
 alongside `--source-directory` and imports `models.sam3_grounding` from the
