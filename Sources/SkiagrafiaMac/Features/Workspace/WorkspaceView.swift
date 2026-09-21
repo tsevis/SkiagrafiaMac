@@ -196,11 +196,7 @@ private struct ControlsSidebar: View {
             }
 
             Section("Manual boxes") {
-                Text(
-                    workspace.usesMLXSAM3
-                        ? "Draw an explicit box when text detection misses an object. MLX SAM 3 receives it as a real geometric prompt."
-                        : "Draw an explicit box when text detection misses an object. The local engine uses it as a real SAM 2.1 prompt."
-                )
+                Text(workspace.manualBoxBackendDescription)
                     .foregroundStyle(.secondary)
 
                 Menu("Draw Manual Box", systemImage: "rectangle.dashed") {
@@ -458,10 +454,26 @@ private struct LayersSidebar: View {
                 }
             }
 
+            if !workspace.runWarnings.isEmpty {
+                Section("What this run could not do") {
+                    ForEach(workspace.runWarnings, id: \.self) { warning in
+                        Label(warning, systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+
             if let status = workspace.exportStatus, let outputs = workspace.outputs {
                 Section("Local export") {
-                    Label(status, systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                    Label(
+                        status,
+                        systemImage: workspace.exportProducedFiles
+                            ? "checkmark.circle.fill"
+                            : "exclamationmark.triangle"
+                    )
+                    .foregroundStyle(workspace.exportProducedFiles ? .green : .orange)
                     Text(outputs.outputDirectory.path)
                         .font(.caption)
                         .foregroundStyle(.secondary)

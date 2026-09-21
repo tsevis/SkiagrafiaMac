@@ -27,6 +27,14 @@ final class BatchModel: ObservableObject {
     @Published private(set) var batchStatus: EngineBatchStatus?
     @Published private(set) var outputDirectoryURL: URL?
     @Published private(set) var liveMetrics: BatchLiveMetrics?
+    /// Warnings emitted during the current attempt, in arrival order.
+    @Published private(set) var runWarnings: [String] = []
+    /// Why the template list is empty, when the reason is a failed read rather
+    /// than an absence of templates.
+    @Published private(set) var templatesError: String?
+    /// Set when a Domain Guide is present in the reviewed folder but was not
+    /// usable. Distinct from simply having no guide.
+    @Published private(set) var domainGuideWarning: String?
     @Published private(set) var recentBatchOutputURLs: [URL] = []
     @Published private(set) var folderAuthorizationMessage: String?
     @Published private(set) var hasRestorableAuthorizedBatch = false
@@ -40,6 +48,10 @@ final class BatchModel: ObservableObject {
     private var activeRequestID: UUID?
     private var setupStatusRequestID: UUID?
     private var runStartedAt: Date?
+    /// Jobs already terminal when the current attempt began. Subtracted from
+    /// the helper's whole-batch counters so a resume or retry measures its own
+    /// work rather than an earlier attempt's.
+    private var finishedBeforeRun = 0
 
     init(
         engineProvider: @escaping @Sendable () -> any EngineClient,
@@ -208,7 +220,9 @@ final class BatchModel: ObservableObject {
             selectedSourceURLs = Set(discovered)
             excludedLabelsBySource = [:]
             selectionPoliciesBySource = [:]
-            knowledgePackURL = DomainGuideDiscovery.discoveredKnowledgePack(in: url)
+            let guide = DomainGuideDiscovery.lookup(in: url)
+            knowledgePackURL = guide.url
+            domainGuideWarning = guide.unreadableReason
             confirmedLabels = []
             selectionRequest = ""
             batchStatus = nil
@@ -266,7 +280,23 @@ final class BatchModel: ObservableObject {
                 )
             }
         } catch {
-            phase = .failed(message: "Could not read this native batch state: \(error.localizedDescription)")
+            // Everything below described the batch that was loaded before this
+            // attempt. Leaving it in place put a failure message above another
+            // batch's job table, with Resume, Retry and Validate still armed
+            // and acting on it.
+            clearPreviousRun()
+            imageURLs = []
+            selectedSourceURLs = []
+            excludedLabelsBySource = [:]
+            selectionPoliciesBySource = [:]
+            confirmedLabels = []
+            selectionRequest = ""
+            knowledgePackURL = nil
+            outputDirectoryURL = nil
+            restoredBatchFolderAccess = nil
+            phase = .failed(
+                message: "Could not read this native batch state: \(error.localizedDescription)"
+            )
         }
     }
 
@@ -398,12 +428,27 @@ final class BatchModel: ObservableObject {
     /// untouched: a template proposes settings, not decisions about images.
     func adopt(_ template: EngineTemplate) {
         guard !phase.isWorking else { return }
+        // Cleared first: clearPreviousRun() drops the previous template's
+        // unsupported list, and this template's must survive it.
+        clearPreviousRun()
         confirmedLabels = template.confirmedLabels
         updateSelectionRequest(template.selectionRequest)
         outputMode = template.outputMode
         processingOptions = template.processingOptions
-        appliedTemplateUnsupported = template.unsupported
-        clearPreviousRun()
+        // A preset chosen earlier would otherwise still supply the vocabulary
+        // for this template's labels, silently and without appearing in the
+        // unsupported list the UI promises will surface exactly this.
+        if selectedPresetID != nil {
+            selectedPresetID = nil
+            appliedTemplateUnsupported = template.unsupported + [
+                EngineTemplateUnsupportedSetting(
+                    setting: "presetID",
+                    reason: "The Domain Guide preset selected earlier was cleared, because a template carries its own vocabulary."
+                )
+            ]
+        } else {
+            appliedTemplateUnsupported = template.unsupported
+        }
     }
 
     /// Read the templates on disk. Read-only: nothing is written or removed.
@@ -417,11 +462,21 @@ final class BatchModel: ObservableObject {
                     if !event.templates.isEmpty { found = event.templates }
                 }
             } catch {
-                // A helper that cannot list templates is not a batch failure;
-                // the engine preflight already reports an unusable helper.
+                // Not a batch failure, so the run is not stopped -- but the
+                // preflight does not cover this: a helper can be ready and
+                // still fail `templates`, which left the picker permanently
+                // empty with nothing said.
+                await MainActor.run { [weak self] in
+                    self?.availableTemplates = []
+                    self?.templatesError = "Could not read the saved batch templates: "
+                        + error.localizedDescription
+                }
                 return
             }
-            self?.availableTemplates = found
+            await MainActor.run { [weak self] in
+                self?.availableTemplates = found
+                self?.templatesError = nil
+            }
         }
     }
 
@@ -498,7 +553,12 @@ final class BatchModel: ObservableObject {
         activeEngine = engine
         activeRequestID = requestID
         beginMetricsRun()
-        phase = .running(progress: 0, message: "Resuming unfinished local images")
+        phase = .running(
+            progress: 0,
+            message: canResume
+                ? "Resuming unfinished local images"
+                : "Validating the recorded local outputs"
+        )
         Task { [engine] in
             do {
                 let request = BatchResumeRequest(outputDirectory: outputDirectoryURL)
@@ -619,7 +679,11 @@ final class BatchModel: ObservableObject {
         case .failed:
             clearActiveRequest()
             phase = .failed(message: event.message)
-        case .candidates, .layers, .warning:
+        case .warning:
+            // Per-image warnings the helper sends as they happen. The job
+            // record carries them too; this keeps the live stream honest.
+            runWarnings.append(event.message)
+        case .candidates, .layers:
             break
         case .unknown:
             // A kind added by a newer helper. Ignored deliberately: it is not
@@ -690,6 +754,10 @@ final class BatchModel: ObservableObject {
         outputDirectoryURL = nil
         liveMetrics = nil
         runStartedAt = nil
+        finishedBeforeRun = 0
+        // Listed the settings of a template that no longer describes this
+        // configuration, and kept doing so after the folder changed.
+        appliedTemplateUnsupported = []
         if !imageURLs.isEmpty {
             phase = .ready(imageCount: selectedSourceURLs.count)
         }
@@ -698,6 +766,8 @@ final class BatchModel: ObservableObject {
     private func beginMetricsRun(now: Date = .now) {
         runStartedAt = now
         liveMetrics = nil
+        runWarnings = []
+        finishedBeforeRun = (batchStatus?.completed ?? 0) + (batchStatus?.failed ?? 0)
     }
 
     private func refreshLiveMetrics(for status: EngineBatchStatus, now: Date = .now) {
@@ -705,7 +775,12 @@ final class BatchModel: ObservableObject {
             liveMetrics = nil
             return
         }
-        liveMetrics = BatchLiveMetrics(status: status, startedAt: runStartedAt, now: now)
+        liveMetrics = BatchLiveMetrics(
+            status: status,
+            startedAt: runStartedAt,
+            now: now,
+            finishedBeforeRun: finishedBeforeRun
+        )
     }
 
     private func isSafeLocalOutputDirectory(_ candidate: URL) -> Bool {
