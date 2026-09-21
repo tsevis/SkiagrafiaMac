@@ -8,6 +8,8 @@
     <string>Skiagrafia</string>
     <key>CFBundleExecutable</key>
     <string>SkiagrafiaMac</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>local.tsevis.skiagrafia</string>
     <key>CFBundleInfoDictionaryVersion</key>
