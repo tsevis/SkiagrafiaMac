@@ -24,23 +24,13 @@ struct BatchView: View {
         // only one, and "Choose Folder…" silently did nothing.
         .fileImporter(
             isPresented: Binding(
-                get: { batch.pendingFolderImport != nil },
-                set: { if !$0 { batch.pendingFolderImport = nil } }
+                get: { batch.isChoosingFolder },
+                set: { if !$0 { batch.folderPanelDidDismiss() } }
             ),
             allowedContentTypes: [.folder],
             allowsMultipleSelection: false
         ) { result in
-            let requested = batch.pendingFolderImport
-            batch.pendingFolderImport = nil
-            guard case let .success(urls) = result, let url = urls.first else { return }
-            switch requested {
-            case .inputFolder:
-                batch.loadFolder(from: url)
-            case .existingBatch:
-                batch.restoreBatch(from: url)
-            case nil:
-                break
-            }
+            batch.completeFolderImport(with: result)
         }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
