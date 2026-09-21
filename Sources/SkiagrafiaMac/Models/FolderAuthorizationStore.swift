@@ -21,13 +21,17 @@ final class SecurityScopedFolderAccess {
     }
 }
 
-/// Persistent references are deliberately limited to the two folders whose
+/// Persistent references are deliberately limited to the folders whose
 /// authorization can be useful across launches. Image files themselves and
 /// generated batch manifests are never copied into UserDefaults.
 final class FolderAuthorizationStore {
     enum Key: String {
         case lastBatchInputFolder
         case lastRestoredBatchFolder
+        /// Where finished work is written, when Settings names a folder.
+        /// Unlike the input folder this is saved read-write: runs write into
+        /// it.
+        case resultsFolder
     }
 
     private let defaults: UserDefaults

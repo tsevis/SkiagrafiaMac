@@ -58,6 +58,7 @@ final class BatchModel: ObservableObject {
     private let setupStatusDeadline: TimeInterval
     private let folderAuthorizations: FolderAuthorizationStore
     private var inputFolderAccess: SecurityScopedFolderAccess?
+    private let resultsFolder: ResultsFolderAccess
     private var restoredBatchFolderAccess: SecurityScopedFolderAccess?
     private var activeEngine: (any EngineClient)?
     private var activeRequestID: UUID?
@@ -76,6 +77,7 @@ final class BatchModel: ObservableObject {
         self.engineProvider = engineProvider
         self.folderAuthorizations = folderAuthorizations
         self.setupStatusDeadline = setupStatusDeadline
+        resultsFolder = ResultsFolderAccess(authorizations: folderAuthorizations)
         recentBatchOutputURLs = BatchRecentHistoryStore.load()
         hasRestorableAuthorizedBatch = folderAuthorizations.hasAuthorization(for: .lastRestoredBatchFolder)
     }
@@ -857,18 +859,8 @@ final class BatchModel: ObservableObject {
 
 
     private func makeOutputDirectory() throws -> URL {
-        let applicationSupport = try FileManager.default.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        )
-        let directory = applicationSupport
-            .appendingPathComponent("Skiagrafia", isDirectory: true)
-            .appendingPathComponent("Batch", isDirectory: true)
-            .appendingPathComponent("batch-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return directory
+        let root = try OutputLocation.resolve(configured: resultsFolder.current())
+        return try OutputLocation.directory(in: root, shelf: .batch, named: "batch-\(UUID().uuidString)")
     }
 }
 
