@@ -77,3 +77,31 @@ private struct UnusedEngineStub: EngineClient {
     }
     func cancel(_ requestID: UUID) {}
 }
+
+/// What an installed copy needs that a development build does not.
+struct InstalledBundleTests {
+    @Test func theCoreLocationIsPassedToTheHelperWhenSet() throws {
+        let defaults = try #require(UserDefaults(suiteName: "installed-bundle-\(UUID().uuidString)"))
+        defaults.set("/Users/someone/AI/ClaudeCode/skiagrafia", forKey: "legacySourcePath")
+
+        let environment = EngineClientFactory.helperEnvironment(
+            environment: [:],
+            defaults: defaults,
+            isBundledDevelopmentHelper: true
+        )
+
+        #expect(environment["SKIAGRAFIA_LEGACY_SOURCE"] == "/Users/someone/AI/ClaudeCode/skiagrafia")
+    }
+
+    @Test func anUnsetCoreLocationLeavesTheLauncherToFindItAsBefore() throws {
+        let defaults = try #require(UserDefaults(suiteName: "installed-bundle-\(UUID().uuidString)"))
+
+        let environment = EngineClientFactory.helperEnvironment(
+            environment: [:],
+            defaults: defaults,
+            isBundledDevelopmentHelper: true
+        )
+
+        #expect(environment["SKIAGRAFIA_LEGACY_SOURCE"] == nil)
+    }
+}

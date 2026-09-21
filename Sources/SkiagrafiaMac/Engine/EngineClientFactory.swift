@@ -44,6 +44,13 @@ enum EngineClientFactory {
         let paths: [(key: String, defaultsKey: String)] = [
             ("SKIAGRAFIA_MLX_PYTHON", "mlxPythonPath"),
             ("SKIAGRAFIA_ENGINE_MODELS_DIRECTORY", "modelsDirectory"),
+            // Where the local Python core lives. The bundled launcher finds it
+            // by walking up for a sibling checkout, which works from
+            // `.build/Skiagrafia.app` and cannot work from `/Applications` --
+            // there is no sibling there. Passing it explicitly is what makes an
+            // installed copy usable, and it stays an override like the rest:
+            // unset means "walk up and find it", exactly as before.
+            ("SKIAGRAFIA_LEGACY_SOURCE", "legacySourcePath"),
         ]
         for path in paths {
             let value = environment[path.key] ?? defaults.string(forKey: path.defaultsKey)
