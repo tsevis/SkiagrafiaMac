@@ -154,6 +154,18 @@ from adapter.validation import (
 )
 
 
+def _scan_completion_message(candidates: list[dict[str, Any]]) -> str:
+    """What the scan says when it finishes.
+
+    A scan that found nothing used to end with the same sentence as one that
+    found eight objects, and the app showed an empty review step with no
+    explanation for it. Saying it plainly is the whole point.
+    """
+    if candidates:
+        return "Local semantic scan complete"
+    return "Local semantic scan found no objects in this image."
+
+
 def _scan_candidates(result: Any) -> list[dict[str, Any]]:
     """Protocol candidates, including the child parts the core identified.
 
@@ -230,7 +242,7 @@ def _scan(request_id: str, params: dict[str, Any], cancel_event: threading.Event
     _emit(
         request_id,
         "completed",
-        "Local semantic scan complete",
+        _scan_completion_message(candidates),
         fraction_completed=1.0,
         candidates=candidates,
     )
