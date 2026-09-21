@@ -132,6 +132,20 @@ private struct BatchControlsSidebar: View {
                 }
             }
 
+            Section("2. Destination") {
+                ResultsFolderControl(
+                    resultsFolder: batch.resultsFolder,
+                    // Frozen for the run: the output folder is written into
+                    // the manifest when the batch starts.
+                    isDisabled: batch.phase.isWorking,
+                    choose: { batch.requestResultsFolderImport() }
+                )
+
+                Text("This batch is written to a Batch folder inside it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             if !batch.recentBatchOutputURLs.isEmpty {
                 Section("Recent local batches") {
                     ForEach(batch.recentBatchOutputURLs, id: \.self) { outputDirectory in
@@ -151,7 +165,7 @@ private struct BatchControlsSidebar: View {
                 }
             }
 
-            Section("2. Human triage") {
+            Section("3. Human triage") {
                 if !batch.availableTemplates.isEmpty {
                     Menu("Use a saved template") {
                         ForEach(batch.availableTemplates) { template in
@@ -252,7 +266,7 @@ private struct BatchControlsSidebar: View {
                 }
             }
 
-            Section("3. Local processing") {
+            Section("4. Local processing") {
                 Picker("Output", selection: $batch.outputMode) {
                     ForEach(EngineOutputMode.allCases, id: \.self) { mode in
                         Text(mode.title).tag(mode)

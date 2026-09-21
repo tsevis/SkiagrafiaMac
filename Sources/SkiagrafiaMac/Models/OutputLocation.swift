@@ -90,24 +90,3 @@ enum OutputLocationError: LocalizedError, Equatable {
         }
     }
 }
-
-/// Holds the authorization for the folder Settings names for finished work.
-///
-/// Both workspaces need it, and both must keep the token alive for as long as
-/// a run writes rather than for the length of the lookup: dropping it would
-/// end the authorization mid-run once this bundle is sandboxed.
-@MainActor
-final class ResultsFolderAccess {
-    private let authorizations: FolderAuthorizationStore
-    private var access: SecurityScopedFolderAccess?
-
-    init(authorizations: FolderAuthorizationStore = FolderAuthorizationStore()) {
-        self.authorizations = authorizations
-    }
-
-    /// The chosen folder, or nil when Settings names none.
-    func current() -> URL? {
-        access = authorizations.access(for: .resultsFolder)
-        return access?.url
-    }
-}

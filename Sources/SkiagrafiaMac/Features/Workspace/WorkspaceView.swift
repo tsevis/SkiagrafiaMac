@@ -18,15 +18,18 @@ struct WorkspaceView: View {
         .task {
             workspace.refreshEngineStatus()
         }
+        // ONE importer, two destinations: an image to work on and the folder
+        // finished work is written to. A second modifier on this view would
+        // never be presented.
         .fileImporter(
-            isPresented: $workspace.isImporting,
-            allowedContentTypes: [.image],
+            isPresented: Binding(
+                get: { workspace.isImporting },
+                set: { if !$0 { workspace.importPanelDidDismiss() } }
+            ),
+            allowedContentTypes: workspace.pendingImport?.allowsFolders == true ? [.folder] : [.image],
             allowsMultipleSelection: false
         ) { result in
-            guard case let .success(urls) = result, let url = urls.first else {
-                return
-            }
-            workspace.loadImage(from: url)
+            workspace.completeImport(with: result)
         }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -91,6 +94,18 @@ private struct ControlsSidebar: View {
                 Button("Open Image…") {
                     workspace.requestImageImport()
                 }
+            }
+
+            Section("Destination") {
+                ResultsFolderControl(
+                    resultsFolder: workspace.resultsFolder,
+                    isDisabled: workspace.phase.isWorking,
+                    choose: { workspace.requestResultsFolderImport() }
+                )
+
+                Text("This image's layers and exports are written to an Exports folder inside it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Scan") {
@@ -293,6 +308,15 @@ private struct ManualDetectionRow: View {
 
 struct EngineReadinessView: View {
     let readiness: EngineReadiness
+    /// Collapsed until asked for.
+    ///
+    /// Seven diagnostic rows carrying full paths filled the entire first
+    /// screen of a 250-point sidebar. Every control that sets a run up --
+    /// the input folder, where the output goes, triage, Start -- sat below
+    /// the fold, and a control nobody scrolls to is a control nobody has.
+    /// A run that needs attention still opens itself: there the detail is
+    /// the point.
+    @State private var isShowingComponents = false
 
     var body: some View {
         switch readiness {
@@ -308,14 +332,18 @@ struct EngineReadinessView: View {
         case let .ready(status):
             Label(readiness.title, systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
-            if let source = status.legacySourceURL {
-                Text(source.path)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .textSelection(.enabled)
+            DisclosureGroup("Engine details", isExpanded: $isShowingComponents) {
+                if let source = status.legacySourceURL {
+                    Text(source.path)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .textSelection(.enabled)
+                }
+                SetupComponents(components: status.components)
             }
-            SetupComponents(components: status.components)
+            .font(.caption)
+            // Outside the disclosure: an issue is not a detail.
             SetupIssues(issues: status.issues)
         case let .needsAttention(status):
             Label(readiness.title, systemImage: "exclamationmark.triangle.fill")
