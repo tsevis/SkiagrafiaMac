@@ -363,6 +363,20 @@ class AdapterOutputIsolationTests(unittest.TestCase):
         self.assertEqual(candidates[0]["children"], ["screen", "stand"])
         self.assertEqual(candidates[1]["children"], [])
 
+    def test_a_scan_that_found_nothing_says_so(self) -> None:
+        """A flat field, noise and a one-pixel image all scanned to no objects
+        and reported "Local semantic scan complete" -- the same sentence as a
+        scan that found eight. The app then showed an empty review step with
+        nothing explaining it."""
+        self.assertEqual(
+            self.adapter._scan_completion_message([]),
+            "Local semantic scan found no objects in this image.",
+        )
+        self.assertEqual(
+            self.adapter._scan_completion_message([{"id": "monitor"}]),
+            "Local semantic scan complete",
+        )
+
     def test_process_outputs_identify_the_all_objects_composite(self) -> None:
         """The composite already travels inside tiffURLs, so the app cannot tell
         it apart from a per-layer export. Naming it lets the canvas treat the
