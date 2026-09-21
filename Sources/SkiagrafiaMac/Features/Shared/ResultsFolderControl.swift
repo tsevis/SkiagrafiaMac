@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Where a run's finished work is written, shown beside the controls that
-/// decide what it produces.
+/// Where a run's finished work is written.
 ///
-/// The same choice Settings makes, over the same object: whichever column
-/// names the folder, every column shows it. The sidebar is narrow, so the
-/// row carries the folder's name and keeps the whole path for the tooltip.
+/// Laid out as the sidebar lays out everything else: a labelled value, then
+/// full-width buttons. A `LabeledContent` holding its own buttons fits the
+/// Settings window and not a 250-point column, where it is squeezed to the
+/// point of being missed.
 struct ResultsFolderControl: View {
     @ObservedObject var resultsFolder: ResultsFolderAccess
     let isDisabled: Bool
@@ -13,26 +13,24 @@ struct ResultsFolderControl: View {
 
     var body: some View {
         Group {
-            LabeledContent("Results folder") {
-                HStack {
-                    Text(resultsFolder.url?.lastPathComponent ?? "Application Support")
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .foregroundStyle(resultsFolder.url == nil ? .secondary : .primary)
-                        .help(resultsFolder.url?.path ?? Self.defaultDescription)
+            LabeledContent("Folder", value: resultsFolder.url?.lastPathComponent ?? "Application Support")
 
-                    Spacer(minLength: 4)
+            Text(resultsFolder.url?.path ?? Self.defaultDescription)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .truncationMode(.head)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
 
-                    Button("Choose…", action: choose)
-                        .disabled(isDisabled)
+            Button("Choose Destination Folder…", systemImage: "folder.badge.gearshape", action: choose)
+                .disabled(isDisabled)
 
-                    if resultsFolder.url != nil {
-                        Button("Default") {
-                            resultsFolder.useDefault()
-                        }
-                        .disabled(isDisabled)
-                    }
+            if resultsFolder.url != nil {
+                Button("Use Default Location", systemImage: "arrow.uturn.backward") {
+                    resultsFolder.useDefault()
                 }
+                .disabled(isDisabled)
             }
 
             if let refusal = resultsFolder.refusal {
