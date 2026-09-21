@@ -326,7 +326,6 @@ def _setup_status(request_id: str) -> None:
         "isReady": not any(issue["severity"] == "error" for issue in issues),
         "legacySourceURL": _file_url(legacy_root) if legacy_root.is_dir() else None,
         "presets": _available_presets(),
-        "presets": _available_presets(),
         "pythonVersion": python_version,
         "configuredSegmentationBackend": configured_backend,
         "effectiveSegmentationBackend": effective_backend,

@@ -651,6 +651,8 @@ private func statusIcon(_ status: EngineBatchJobStatus) -> String {
         "xmark.octagon.fill"
     case .skipped:
         "forward.fill"
+    case .unknown:
+        "questionmark.circle"
     }
 }
 
@@ -666,5 +668,7 @@ private func statusColor(_ status: EngineBatchJobStatus) -> Color {
         .red
     case .skipped:
         .orange
+    case .unknown:
+        .secondary
     }
 }

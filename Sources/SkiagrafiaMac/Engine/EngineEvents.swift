@@ -9,12 +9,21 @@ enum EngineEventKind: String, Codable, Sendable {
     case warning
     case cancelled
     case failed
+    /// A kind this build does not know. The helper is upgraded independently
+    /// of the app, so a new advisory kind is an expected condition, not a
+    /// corrupt stream -- and it must never be mistaken for the end of a run.
+    case unknown
+
+    init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = EngineEventKind(rawValue: raw) ?? .unknown
+    }
 
     var isTerminal: Bool {
         switch self {
         case .completed, .cancelled, .failed:
             true
-        case .started, .progress, .candidates, .layers, .warning:
+        case .started, .progress, .candidates, .layers, .warning, .unknown:
             false
         }
     }
@@ -34,6 +43,46 @@ struct EngineLayer: Codable, Equatable, Identifiable, Sendable {
     let boundingBox: NormalizedRect
     let maskURL: URL
     let alphaURL: URL?
+
+    init(
+        id: String,
+        label: String,
+        role: String = "",
+        parentID: String? = nil,
+        parentLabel: String? = nil,
+        confidence: Double? = nil,
+        source: String = "",
+        boundingBox: NormalizedRect,
+        maskURL: URL,
+        alphaURL: URL? = nil
+    ) {
+        self.id = id
+        self.label = label
+        self.role = role
+        self.parentID = parentID
+        self.parentLabel = parentLabel
+        self.confidence = confidence
+        self.source = source
+        self.boundingBox = boundingBox
+        self.maskURL = maskURL
+        self.alphaURL = alphaURL
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        label = try container.decode(String.self, forKey: .label)
+        // `role` and `source` describe provenance. Losing one must not
+        // discard a mask the pipeline has already written.
+        role = try container.decodeIfPresent(String.self, forKey: .role) ?? ""
+        parentID = try container.decodeIfPresent(String.self, forKey: .parentID)
+        parentLabel = try container.decodeIfPresent(String.self, forKey: .parentLabel)
+        confidence = try container.decodeIfPresent(Double.self, forKey: .confidence)
+        source = try container.decodeIfPresent(String.self, forKey: .source) ?? ""
+        boundingBox = try container.decode(NormalizedRect.self, forKey: .boundingBox)
+        maskURL = try container.decode(URL.self, forKey: .maskURL)
+        alphaURL = try container.decodeIfPresent(URL.self, forKey: .alphaURL)
+    }
 }
 
 struct EngineOutputMetadata: Codable, Equatable, Sendable {
@@ -55,6 +104,16 @@ struct EngineOutputMetadata: Codable, Equatable, Sendable {
         self.tiffURLs = tiffURLs
         self.allObjectsTIFFURL = allObjectsTIFFURL
     }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        outputDirectory = try container.decode(URL.self, forKey: .outputDirectory)
+        svgURL = try container.decodeIfPresent(URL.self, forKey: .svgURL)
+        // A `vector` run produces no per-layer TIFFs. A helper that omits the
+        // empty array rather than sending [] must not fail a finished run.
+        tiffURLs = try container.decodeIfPresent([URL].self, forKey: .tiffURLs) ?? []
+        allObjectsTIFFURL = try container.decodeIfPresent(URL.self, forKey: .allObjectsTIFFURL)
+    }
 }
 
 enum EngineBatchJobStatus: String, Codable, Equatable, Sendable {
@@ -65,6 +124,15 @@ enum EngineBatchJobStatus: String, Codable, Equatable, Sendable {
     /// The curator explicitly excluded every confirmed label for this image.
     /// No segmentation or output is claimed for a skipped job.
     case skipped
+    /// A status this build does not know. One unfamiliar job must not throw
+    /// for the whole `batchStatus`, which would lose every other job's
+    /// progress in the middle of a running batch.
+    case unknown
+
+    init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = EngineBatchJobStatus(rawValue: raw) ?? .unknown
+    }
 }
 
 /// A durable per-input summary. It contains only paths actually produced by
@@ -105,7 +173,8 @@ struct EngineBatchJob: Codable, Equatable, Identifiable, Sendable {
         sourceURL = try container.decode(URL.self, forKey: .sourceURL)
         status = try container.decode(EngineBatchJobStatus.self, forKey: .status)
         message = try container.decodeIfPresent(String.self, forKey: .message)
-        layerCount = try container.decode(Int.self, forKey: .layerCount)
+        // A skipped job claims no outputs and may carry no count at all.
+        layerCount = try container.decodeIfPresent(Int.self, forKey: .layerCount) ?? 0
         outputs = try container.decodeIfPresent(EngineOutputMetadata.self, forKey: .outputs)
         // Additive in protocol v1: a helper that predates batch warnings must
         // still decode rather than failing the whole batch.

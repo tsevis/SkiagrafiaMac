@@ -621,6 +621,11 @@ final class BatchModel: ObservableObject {
             phase = .failed(message: event.message)
         case .candidates, .layers, .warning:
             break
+        case .unknown:
+            // A kind added by a newer helper. Ignored deliberately: it is not
+            // terminal, so the run continues and its terminal event still
+            // arrives.
+            break
         }
     }
 
@@ -637,7 +642,7 @@ final class BatchModel: ObservableObject {
         case .failed:
             setupStatusRequestID = nil
             engineReadiness = .unavailable(event.message)
-        case .started, .progress, .candidates, .layers, .warning, .cancelled:
+        case .started, .progress, .candidates, .layers, .warning, .cancelled, .unknown:
             break
         }
     }
