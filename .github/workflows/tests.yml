@@ -1,0 +1,114 @@
+name: tests
+
+# THE FIRST CI THIS REPOSITORY HAS HAD. 30 commits, two codebases, no
+# workflow: `.github/workflows` returned 404 on GitHub until this file.
+#
+# What it covers, measured on this hardware 2026-09-21:
+#   swift test          79 tests in 20 suites, 2.1s
+#   Engine/tests        50 tests, 0.9s
+#
+# What the first clean run found, which is the part worth having: two of
+# those 50 fail without a dependency nothing in this repository declared.
+# See Engine/requirements-dev.txt.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# One run per ref. The runner is a launchd agent on a Mac Studio that also
+# serves mozaix, cgmcreator, cropforge and others, so a superseded run is not
+# merely wasted -- it competes for the same CPU as every other repository.
+#
+# Pull request pushes collapse; pushes to main do NOT. Superseding a commit
+# that is still a proposal costs nothing. Superseding one that has LANDED
+# loses the only run it will ever get.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    # SELF-HOSTED BECAUSE THERE IS NO CHOICE, and macOS because the product
+    # is one. Since 2026-09-06 this account's hosted runners are refused for
+    # PRIVATE repositories, and this one is private. The sibling
+    # tsevis/skiagrafia is public and uses GitHub's runners for that reason.
+    runs-on: [self-hosted, macOS]
+
+    # The whole thing is about thirty seconds of work. 20 leaves room for a
+    # cold Swift build and a pip download, and still refuses a hang -- which
+    # on a single self-hosted runner blocks this repository indefinitely.
+    timeout-minutes: 20
+
+    steps:
+      # BOTH CHECKOUTS GO UNDER A PATH, because there are two of them and the
+      # default would put this one at the workspace root with nowhere for the
+      # sibling to sit.
+      - uses: actions/checkout@v4
+        with:
+          path: SkiagrafiaMac
+
+      # THE SIBLING IS NOT OPTIONAL, and it is not a test fixture either.
+      # `Engine/adapter/batch_run.py` inserts this checkout on `sys.path` at
+      # runtime -- the batch path imports `core.orchestrator` and
+      # `utils.preferences` from it -- so a CI that omitted it would leave the
+      # product's real coupling unexercised and two tests failing for a reason
+      # that looks like a missing package.
+      #
+      # No credentials: tsevis/skiagrafia is PUBLIC.
+      - uses: actions/checkout@v4
+        with:
+          repository: tsevis/skiagrafia
+          path: skiagrafia
+
+      # Named, not assumed. A runner without the toolchain should say which
+      # one is missing rather than fail inside a build log.
+      - name: The toolchain this needs
+        working-directory: SkiagrafiaMac
+        run: |
+          if ! command -v swift >/dev/null; then
+            echo "::error::No swift on this runner. Install Xcode and run xcode-select --switch."
+            exit 1
+          fi
+          PY="$HOME/.pyenv/versions/3.12.0/bin/python3.12"
+          if [ ! -x "$PY" ]; then
+            echo "::error::This runner has no pyenv 3.12.0 at $PY. Install it with: pyenv install 3.12.0"
+            exit 1
+          fi
+          swift --version
+          "$PY" --version
+          echo "PY=$PY" >> "$GITHUB_ENV"
+
+      # Build and test separately, so a compile error reads as a compile error
+      # rather than as a test failure.
+      - name: Build
+        working-directory: SkiagrafiaMac
+        run: swift build
+
+      - name: Swift tests
+        working-directory: SkiagrafiaMac
+        run: swift test
+
+      # `-r`, so what the suite runs under is a fact of this repository rather
+      # than of this file. The same reason the versions are not listed here.
+      - name: The engine's environment
+        working-directory: SkiagrafiaMac
+        run: |
+          "$PY" -m venv "$RUNNER_TEMP/engine-venv"
+          "$RUNNER_TEMP/engine-venv/bin/python" -m pip install --quiet --upgrade pip
+          "$RUNNER_TEMP/engine-venv/bin/python" -m pip install -r Engine/requirements-dev.txt
+
+      # SKIAGRAFIA_LEGACY_SOURCE rather than the default. `_legacy_root()`
+      # falls back to `<app root>/../skiagrafia`, which the two checkouts
+      # above happen to satisfy -- and relying on that would make this job
+      # depend on how CI arranged its own directories. Naming it says where
+      # it is and fails loudly if it moves.
+      - name: Engine tests
+        working-directory: SkiagrafiaMac
+        env:
+          SKIAGRAFIA_LEGACY_SOURCE: ${{ github.workspace }}/skiagrafia
+        run: |
+          "$RUNNER_TEMP/engine-venv/bin/python" -m pytest Engine/tests -q
