@@ -15,18 +15,10 @@ struct AppRootView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Workspace mode", selection: workspaceMode) {
-                ForEach(AppWorkspaceMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
-            }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .frame(width: 232)
-            .padding(.vertical, 8)
-
-            Divider()
-
+            // The split view must start at the window's top edge: anything
+            // stacked above it leaves its columns reserving toolbar space that
+            // is not there, and the right column's first rows slide under it.
+            // So the mode picker lives in the window toolbar instead.
             switch workspaceMode.wrappedValue {
             case .singleImage:
                 WorkspaceView()
@@ -35,6 +27,18 @@ struct AppRootView: View {
             }
 
             statusBar
+        }
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Workspace mode", selection: workspaceMode) {
+                    ForEach(AppWorkspaceMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 232)
+            }
         }
     }
 
