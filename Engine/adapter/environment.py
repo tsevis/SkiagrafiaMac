@@ -99,6 +99,13 @@ def _apply_native_preference_overrides(prefs: dict[str, Any]) -> dict[str, Any]:
             raise RuntimeError("The configured local model library does not exist or is not a folder.")
         overridden["models_directory"] = str(models_directory.resolve())
         changed = True
+    elif not str(prefs.get("models_directory", "")).strip():
+        # The core's own default no longer matches the folder the preflight
+        # checks, so a run must load the library the preflight reported on.
+        reported = _configured_models_directory()
+        if reported.is_dir():
+            overridden["models_directory"] = str(reported.resolve())
+            changed = True
 
     vlm_backend = _native_vlm_backend_override()
     if vlm_backend is not None:

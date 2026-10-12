@@ -294,6 +294,24 @@ class AdapterOutputIsolationTests(unittest.TestCase):
 
         self.assertEqual(overridden["models_directory"], str(models_directory.resolve()))
 
+    def test_processing_uses_the_model_library_the_preflight_reported(self) -> None:
+        """The core's own default stopped being the shared library on
+        2026-10-09. A preflight that checks one folder and a run that loads
+        another reported "Ready" and then failed on every image."""
+        with tempfile.TemporaryDirectory() as temporary:
+            shared = Path(temporary) / "ai" / "claudecode" / "mozaix" / "models"
+            shared.mkdir(parents=True)
+            with mock.patch.object(Path, "home", return_value=Path(temporary)), \
+                    mock.patch.dict(os.environ, {"SKIAGRAFIA_ENGINE_MODELS_DIRECTORY": ""}):
+                with mock.patch.object(
+                    self.adapter, "_configured_core_preferences", return_value={}
+                ):
+                    overridden = self.adapter._apply_native_preference_overrides(
+                        {"models_directory": ""}
+                    )
+
+            self.assertEqual(overridden["models_directory"], str(shared.resolve()))
+
     def test_preflight_keeps_model_library_and_mlx_requirements_separate(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             models_directory = Path(temporary) / "models"
