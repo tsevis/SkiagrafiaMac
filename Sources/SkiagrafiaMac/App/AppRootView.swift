@@ -17,8 +17,8 @@ struct AppRootView: View {
         // The split view must be the window's root content: stacked in a
         // VStack with anything, even below it, its columns reserve the toolbar
         // band a second time and the right column's first rows slide under
-        // it. So the mode picker lives in the toolbar and the status bar is a
-        // bottom inset rather than a sibling.
+        // it. So the status bar is a bottom inset rather than a sibling, and
+        // the mode picker heads each sidebar (WorkspaceModePicker).
         Group {
             switch workspaceMode.wrappedValue {
             case .singleImage:
@@ -29,18 +29,6 @@ struct AppRootView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             statusBar
-        }
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Picker("Workspace mode", selection: workspaceMode) {
-                    ForEach(AppWorkspaceMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(width: 232)
-            }
         }
     }
 

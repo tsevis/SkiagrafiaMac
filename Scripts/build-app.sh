@@ -6,11 +6,19 @@ project_root=${0:A:h:h}
 configuration=${1:-debug}
 bundle_path="${project_root}/.build/Skiagrafia.app"
 contents_path="${bundle_path}/Contents"
-binary_path="${project_root}/.build/arm64-apple-macosx/${configuration}/SkiagrafiaMac"
 engine_resources_path="${contents_path}/Resources/Engine"
 
 cd "${project_root}"
 swift build -c "${configuration}"
+# Ask SwiftPM where it wrote the product. A hard-coded
+# .build/arm64-apple-macosx/<configuration> kept copying a binary from
+# 2026-09-21 after the toolchain moved its output to .build/out/Products,
+# so every bundle since then shipped stale interface code.
+binary_path="$(swift build -c "${configuration}" --show-bin-path)/SkiagrafiaMac"
+[[ "${binary_path}" -nt "${project_root}/Package.swift" ]] || {
+    print -u2 "Built product is older than Package.swift: ${binary_path}"
+    exit 1
+}
 
 mkdir -p "${contents_path}/MacOS" "${contents_path}/Resources"
 cp "${binary_path}" "${contents_path}/MacOS/SkiagrafiaMac"

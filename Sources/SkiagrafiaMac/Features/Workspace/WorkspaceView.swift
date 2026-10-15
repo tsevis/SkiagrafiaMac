@@ -62,6 +62,10 @@ private struct ControlsSidebar: View {
 
     var body: some View {
         Form {
+            Section {
+                WorkspaceModePicker()
+            }
+
             Section("Local engine") {
                 EngineReadinessView(readiness: workspace.engineReadiness)
 
