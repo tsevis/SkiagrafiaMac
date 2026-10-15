@@ -381,6 +381,15 @@ class AdapterOutputIsolationTests(unittest.TestCase):
         self.assertEqual(candidates[0]["children"], ["screen", "stand"])
         self.assertEqual(candidates[1]["children"], [])
 
+    def test_scan_candidates_carry_no_unmeasured_confidence(self) -> None:
+        """A scan only asks the vision-language model for labels; the core
+        stamps each one 0.8 or 0.72 by prompt style. The app showed that as
+        "72% confidence" on every suggestion, a number nothing measured."""
+        candidate = mock.Mock(canonical_label="phone", display_label="phone", confidence=0.72)
+        result = mock.Mock(candidates=[candidate], children_by_parent={})
+
+        self.assertIsNone(self.adapter._scan_candidates(result)[0]["confidence"])
+
     def test_a_scan_that_found_nothing_says_so(self) -> None:
         """A flat field, noise and a one-pixel image all scanned to no objects
         and reported "Local semantic scan complete" -- the same sentence as a

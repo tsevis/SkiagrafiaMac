@@ -185,7 +185,9 @@ def _scan_candidates(result: Any) -> list[dict[str, Any]]:
         {
             "id": candidate.canonical_label,
             "label": candidate.display_label,
-            "confidence": candidate.confidence,
+            # Not measured: the core assigns a fixed prior per prompt style.
+            # No detector runs during a scan, so there is no score to report.
+            "confidence": None,
             "boundingBox": None,
             "children": list(children_by_parent.get(candidate.canonical_label, [])),
         }
