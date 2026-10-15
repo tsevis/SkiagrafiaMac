@@ -58,6 +58,16 @@ struct SkiagrafiaMacApp: App {
                 .keyboardShortcut("o")
             }
 
+            CommandGroup(before: .toolbar) {
+                ForEach(Array(AppWorkspaceMode.allCases.enumerated()), id: \.element) { index, mode in
+                    Button(mode.title) {
+                        show(mode)
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
+                }
+                Divider()
+            }
+
             CommandMenu("Processing") {
                 Button("Scan Image") {
                     workspace.scan()

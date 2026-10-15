@@ -78,6 +78,10 @@ private struct BatchControlsSidebar: View {
 
     var body: some View {
         Form {
+            Section {
+                WorkspaceModePicker()
+            }
+
             Section("Local engine") {
                 EngineReadinessView(readiness: batch.engineReadiness)
                 Button("Check Local Engine", systemImage: "arrow.clockwise") {
