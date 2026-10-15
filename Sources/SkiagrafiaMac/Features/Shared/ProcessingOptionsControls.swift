@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The per-run pipeline settings both workflows offer.
 ///
-/// Only the five that change results most are shown. The other options the
+/// Only the six that change results most are shown. The other options the
 /// protocol carries exist so a saved configuration can round-trip; putting
 /// nine controls in front of someone would be surface rather than help.
 struct ProcessingOptionsControls: View {
@@ -65,6 +65,20 @@ struct ProcessingOptionsControls: View {
 
         if options.solidMasks == true {
             Text("Fills small holes and closes narrow notches. Leave off for objects with real holes, such as lettering or wire.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
+        Picker("Verify objects", selection: $options.verifyObjects) {
+            Text("From preferences").tag(Bool?.none)
+            Text("On").tag(Bool?.some(true))
+            Text("Off").tag(Bool?.some(false))
+        }
+        .pickerStyle(.menu)
+        .disabled(isDisabled)
+
+        if options.verifyObjects == true {
+            Text("Asks the vision model about each object found, and drops icons or pictures of it. Adds about a second per object.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

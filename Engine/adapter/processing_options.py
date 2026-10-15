@@ -72,6 +72,7 @@ def _processing_options(params: dict[str, Any]) -> dict[str, Any]:
         "preservePathDetail": lambda v: _flag(v, "preservePathDetail"),
         "discoverParts": lambda v: _flag(v, "discoverParts"),
         "solidMasks": lambda v: _flag(v, "solidMasks"),
+        "verifyObjects": lambda v: _flag(v, "verifyObjects"),
         "cornerThreshold": lambda v: _bounded_int(
             v, "cornerThreshold", _CORNER_THRESHOLD_RANGE
         ),
@@ -109,6 +110,7 @@ def _preferences_with_options(
         "preservePathDetail": "preserve_path_detail",
         "discoverParts": "discover_parts",
         "solidMasks": "solid_masks",
+        "verifyObjects": "verify_objects",
         "cornerThreshold": "vtracer_corner_threshold",
         "speckle": "vtracer_speckle",
         "lengthThreshold": "vtracer_length_threshold",

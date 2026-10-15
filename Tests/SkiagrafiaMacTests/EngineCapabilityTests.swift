@@ -228,13 +228,15 @@ struct EngineProcessingOptionsTests {
         options.qualityProfile = .detailed
         options.speckle = 6
         options.solidMasks = true
+        options.verifyObjects = true
         let object = try #require(
             try JSONSerialization.jsonObject(with: JSONEncoder().encode(options)) as? [String: Any]
         )
-        #expect(object.count == 3)
+        #expect(object.count == 4)
         #expect(object["qualityProfile"] as? String == "detailed")
         #expect(object["speckle"] as? Int == 6)
         #expect(object["solidMasks"] as? Bool == true)
+        #expect(object["verifyObjects"] as? Bool == true)
     }
 
     /// Catches: the app's ranges drifting from the ones the core documents.
