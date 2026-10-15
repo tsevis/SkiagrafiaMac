@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The per-run pipeline settings both workflows offer.
 ///
-/// Only the four that change results most are shown. The other options the
+/// Only the five that change results most are shown. The other options the
 /// protocol carries exist so a saved configuration can round-trip; putting
 /// nine controls in front of someone would be surface rather than help.
 struct ProcessingOptionsControls: View {
@@ -54,6 +54,20 @@ struct ProcessingOptionsControls: View {
         }
         .pickerStyle(.menu)
         .disabled(isDisabled)
+
+        Picker("Solid masks", selection: $options.solidMasks) {
+            Text("From preferences").tag(Bool?.none)
+            Text("On").tag(Bool?.some(true))
+            Text("Off").tag(Bool?.some(false))
+        }
+        .pickerStyle(.menu)
+        .disabled(isDisabled)
+
+        if options.solidMasks == true {
+            Text("Fills small holes and closes narrow notches. Leave off for objects with real holes, such as lettering or wire.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
 
         Text("Anything left on “From preferences” follows the Python application's settings; this app never edits that file.")
             .font(.caption)

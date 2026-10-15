@@ -548,6 +548,7 @@ class AdapterOutputIsolationTests(unittest.TestCase):
             {"qualityProfile": "maximum"},
             {"interrogationProfile": "detailed"},
             {"preservePathDetail": "yes"},
+            {"solidMasks": 1},
             {"cornerThreshold": 5},
             {"cornerThreshold": 200},
             {"speckle": 0},
@@ -610,6 +611,7 @@ class AdapterOutputIsolationTests(unittest.TestCase):
             "lengthThreshold": 3.5,
             "boxThreshold": 0.4,
             "textThreshold": 0.3,
+            "solidMasks": True,
         }
         applied = self.adapter._preferences_with_options({}, options)
         unknown = sorted(set(applied) - set(DEFAULT_PREFERENCES))
@@ -618,6 +620,7 @@ class AdapterOutputIsolationTests(unittest.TestCase):
         self.assertEqual(applied["quality_profile"], "fast")
         self.assertEqual(applied["vtracer_corner_threshold"], 45)
         self.assertEqual(applied["sam_box_threshold"], 0.4)
+        self.assertIs(applied["solid_masks"], True)
 
     def test_processing_options_leave_the_core_preferences_untouched(self) -> None:
         """The preferences dictionary belongs to the Tkinter application; a run

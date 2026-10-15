@@ -198,6 +198,7 @@ def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, c
                     bilateral_d=int(preferences.get("bilateral_filter_d", 9)),
                     box_threshold=float(preferences.get("sam_box_threshold", 0.35)),
                     text_threshold=float(preferences.get("sam_text_threshold", 0.25)),
+                    solid_masks=bool(preferences.get("solid_masks", False)),
                     progress_callback=report_progress,
                     knowledge_pack=knowledge_pack,
                 )
