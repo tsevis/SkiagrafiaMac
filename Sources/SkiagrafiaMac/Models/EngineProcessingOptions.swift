@@ -58,6 +58,9 @@ struct EngineProcessingOptions: Codable, Equatable, Sendable {
     var enableTiledFallback: Bool?
     var preservePathDetail: Bool?
     var discoverParts: Bool?
+    /// Fill small holes and close edge notches: for solid objects whose mask
+    /// has specks where the surface reflected light.
+    var solidMasks: Bool?
     var cornerThreshold: Int?
     var speckle: Int?
     var lengthThreshold: Double?
@@ -72,8 +75,8 @@ struct EngineProcessingOptions: Codable, Equatable, Sendable {
     var isEmpty: Bool {
         qualityProfile == nil && interrogationProfile == nil && fallbackMode == nil
             && enableTiledFallback == nil && preservePathDetail == nil
-            && discoverParts == nil && cornerThreshold == nil && speckle == nil
-            && lengthThreshold == nil && boxThreshold == nil && textThreshold == nil
+            && discoverParts == nil && solidMasks == nil && cornerThreshold == nil
+            && speckle == nil && lengthThreshold == nil && boxThreshold == nil && textThreshold == nil
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -84,6 +87,7 @@ struct EngineProcessingOptions: Codable, Equatable, Sendable {
         try container.encodeIfPresent(enableTiledFallback, forKey: .enableTiledFallback)
         try container.encodeIfPresent(preservePathDetail, forKey: .preservePathDetail)
         try container.encodeIfPresent(discoverParts, forKey: .discoverParts)
+        try container.encodeIfPresent(solidMasks, forKey: .solidMasks)
         try container.encodeIfPresent(cornerThreshold, forKey: .cornerThreshold)
         try container.encodeIfPresent(speckle, forKey: .speckle)
         try container.encodeIfPresent(lengthThreshold, forKey: .lengthThreshold)

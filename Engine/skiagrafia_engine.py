@@ -372,6 +372,7 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
             bilateral_d=int(prefs.get("bilateral_filter_d", 9)),
             box_threshold=float(prefs.get("sam_box_threshold", 0.35)),
             text_threshold=float(prefs.get("sam_text_threshold", 0.25)),
+            solid_masks=bool(prefs.get("solid_masks", False)),
             progress_callback=report_progress,
             # The batch path has always honoured a reviewed folder's guide; a
             # single image can carry the same local convention beside it.
