@@ -14,18 +14,20 @@ struct AppRootView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // The split view must start at the window's top edge: anything
-            // stacked above it leaves its columns reserving toolbar space that
-            // is not there, and the right column's first rows slide under it.
-            // So the mode picker lives in the window toolbar instead.
+        // The split view must be the window's root content: stacked in a
+        // VStack with anything, even below it, its columns reserve the toolbar
+        // band a second time and the right column's first rows slide under
+        // it. So the mode picker lives in the toolbar and the status bar is a
+        // bottom inset rather than a sibling.
+        Group {
             switch workspaceMode.wrappedValue {
             case .singleImage:
                 WorkspaceView()
             case .batch:
                 BatchView()
             }
-
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             statusBar
         }
         .toolbar {
