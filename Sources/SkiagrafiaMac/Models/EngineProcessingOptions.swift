@@ -64,6 +64,9 @@ struct EngineProcessingOptions: Codable, Equatable, Sendable {
     /// Ask the vision model whether each detected crop is the object itself
     /// rather than an icon or picture of it. One model call per instance.
     var verifyObjects: Bool?
+    /// Redraw each whole object's edge with BiRefNet. Slower; needs the
+    /// BiRefNet folder in the model library.
+    var refineEdges: Bool?
     var cornerThreshold: Int?
     var speckle: Int?
     var lengthThreshold: Double?
@@ -79,7 +82,7 @@ struct EngineProcessingOptions: Codable, Equatable, Sendable {
         qualityProfile == nil && interrogationProfile == nil && fallbackMode == nil
             && enableTiledFallback == nil && preservePathDetail == nil
             && discoverParts == nil && solidMasks == nil && verifyObjects == nil
-            && cornerThreshold == nil
+            && refineEdges == nil && cornerThreshold == nil
             && speckle == nil && lengthThreshold == nil && boxThreshold == nil && textThreshold == nil
     }
 
@@ -93,6 +96,7 @@ struct EngineProcessingOptions: Codable, Equatable, Sendable {
         try container.encodeIfPresent(discoverParts, forKey: .discoverParts)
         try container.encodeIfPresent(solidMasks, forKey: .solidMasks)
         try container.encodeIfPresent(verifyObjects, forKey: .verifyObjects)
+        try container.encodeIfPresent(refineEdges, forKey: .refineEdges)
         try container.encodeIfPresent(cornerThreshold, forKey: .cornerThreshold)
         try container.encodeIfPresent(speckle, forKey: .speckle)
         try container.encodeIfPresent(lengthThreshold, forKey: .lengthThreshold)

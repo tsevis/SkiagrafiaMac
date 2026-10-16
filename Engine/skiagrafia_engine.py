@@ -279,6 +279,7 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
     with contextlib.redirect_stdout(sys.stderr):
         sys.path.insert(0, str(legacy_root))
         from core.factory import build_capabilities
+        from core.factory import build_edge_refiner
         from core.orchestrator import PIPELINE_STEPS, Orchestrator
         from utils.preferences import get_models_dir, load_preferences
 
@@ -376,6 +377,7 @@ def _process(request_id: str, params: dict[str, Any], cancel_event: threading.Ev
             text_threshold=float(prefs.get("sam_text_threshold", 0.25)),
             solid_masks=bool(prefs.get("solid_masks", False)),
             verify_objects=bool(prefs.get("verify_objects", False)),
+            edge_refiner=build_edge_refiner(prefs),
             progress_callback=report_progress,
             # The batch path has always honoured a reviewed folder's guide; a
             # single image can carry the same local convention beside it.

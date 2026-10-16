@@ -40,6 +40,7 @@ CONFIGURATIONS = {
     "baseline": {},
     "solid": {"solidMasks": True},
     "solid+verify": {"solidMasks": True, "verifyObjects": True},
+    "edges": {"refineEdges": True},
 }
 #: Boundary IoU band width, as a share of the image diagonal (the paper's 2%).
 BOUNDARY_FRACTION = 0.02

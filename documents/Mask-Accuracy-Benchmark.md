@@ -40,6 +40,20 @@ Solid masks raised IoU and Boundary IoU on all ten images. Boundary IoU is the
 weak side: 0.18 to 0.78 per image at baseline. `aniversary.png` scores IoU 0.53
 and BIoU 0.01 under both configurations and needs a look.
 
+**Ground truth, all 37 EveryMac cut-outs, all scan labels**: solid masks scored
+higher than baseline on all 36 images where both runs completed; mean
+min(IoU, BIoU) 0.389 → 0.443, paired difference +0.054 (bootstrap 95% CI
+0.043 to 0.065). The 37th (165.png) failed under solid masks on a
+self-intersecting outline; fixed since.
+
+**Refine edges (BiRefNet, band merge)**: offline on the ten-image set, mean
+Boundary IoU 0.387 → 0.455, better on nine of ten (aniversary.png got worse).
+On top of solid masks it adds nothing further (0.453). End to end through the
+engine on 140, se and 210 it reproduced the offline numbers exactly (BIoU
+0.505→0.608, 0.685→0.793, 0.629→0.773) at 12 to 20 s more per image with
+BiRefNet on the CPU. The part count differs between runs because the vision
+model proposes different part names each time, with or without it.
+
 **No ground truth, 4 Macs, first scan label** (128k, g4cube, imac_07_both,
 IIsi_with_mon): solid masks took fragments from 143 to 31. Verify objects
 dropped one "monitor" on IIsi_with_mon, which was the screen alone (a tiger
@@ -49,9 +63,8 @@ picture on it), kept the real monitor, and rejected nothing else.
 
 ## Not yet measured
 
-- BiRefNet as an edge refiner. Its modeling code calls torchvision's
-  `deform_conv2d`, which has no MPS kernel, so the offline comparison stopped
-  there. Running it needs `PYTORCH_ENABLE_MPS_FALLBACK=1` or the CPU, and
-  `einops` and `kornia`, which the core's environment lacks.
+- Refine edges on all 37 images, and on the GPU: BiRefNet's `deform_conv2d`
+  has no MPS kernel, so it runs on the CPU unless the engine is started with
+  `PYTORCH_ENABLE_MPS_FALLBACK=1`.
 - Ten images separate only large differences; the research notes estimate
   100 to 200 images for 1 to 2 IoU points.

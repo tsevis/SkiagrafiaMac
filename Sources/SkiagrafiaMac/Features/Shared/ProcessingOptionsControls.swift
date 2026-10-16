@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The per-run pipeline settings both workflows offer.
 ///
-/// Only the six that change results most are shown. The other options the
+/// Only the seven that change results most are shown. The other options the
 /// protocol carries exist so a saved configuration can round-trip; putting
 /// nine controls in front of someone would be surface rather than help.
 struct ProcessingOptionsControls: View {
@@ -79,6 +79,20 @@ struct ProcessingOptionsControls: View {
 
         if options.verifyObjects == true {
             Text("Asks the vision model about each object found, and drops icons or pictures of it. Adds about a second per object.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
+        Picker("Refine edges", selection: $options.refineEdges) {
+            Text("From preferences").tag(Bool?.none)
+            Text("On").tag(Bool?.some(true))
+            Text("Off").tag(Bool?.some(false))
+        }
+        .pickerStyle(.menu)
+        .disabled(isDisabled)
+
+        if options.refineEdges == true {
+            Text("Redraws each object's outline with BiRefNet for a closer edge. Slower.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
