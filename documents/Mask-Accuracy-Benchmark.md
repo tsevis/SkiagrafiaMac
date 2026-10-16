@@ -85,6 +85,41 @@ images (0.400 → 0.455, 95% CI 0.045 to 0.066), better on all 35; edge
 refinement +0.073 on 36 (0.402 → 0.475, 95% CI 0.060 to 0.086), better on
 35, worse on blueg3.
 
+## What the numbers above measure: the mask, not the TIFF (2026-10-16)
+
+Every figure above compares the binary layer mask (`*_mask.png`). That mask
+is what VTracer traces into the SVG (`core/orchestrator.py`, `trace(layer.mask)`).
+The TIFF a person receives carries VitMatte's alpha instead, computed from a
+trimap around that mask, and it behaves differently:
+
+| on 36 cut-outs (no aniversary), baseline | mean min(IoU, BIoU) |
+|---|---|
+| binary mask (SVG) | 0.402 |
+| TIFF alpha > 127 | 0.511 |
+
+Paired on the delivered TIFF alpha:
+
+- solid masks: −0.003 (95% CI −0.007 to +0.001), better on 14 of 35, worse
+  on 19; parent-layer hole pixels 23,390 → 22,332. No gain on the TIFF.
+- edge refinement, six images (140, se, 210, lisa, IIcx, 9150), explicit
+  settings: +0.0002 (95% CI −0.040 to +0.031); identical mean 0.678. It does
+  remove holes from the TIFF: parent-layer hole pixels 8,752 → 2.
+
+So both options improve the SVG outline; the TIFF's accuracy is VitMatte's.
+
+## One pixel inside
+
+On those six images the mask's missed pixels sit mostly one pixel inside the
+true edge. Growing the mask by one pixel: SAM 0.524 → 0.714, edge-refined
+0.636 → 0.693; two pixels is worse (0.613, 0.519). Every ground-truth image
+here is a ~200 px cut-out with hard alpha, so the offset may belong to how
+those were cut or to upscaling tiny images, not to the pipeline. Not applied
+until it is measured on ground truth at ordinary resolution.
+
+The `baseline` configuration used to send no options, which became "solid
+masks and edge refinement on" when those turned default. Configurations now
+state every option explicitly.
+
 ## Not yet measured
 
 - Ten images separate only large differences; the research notes estimate
