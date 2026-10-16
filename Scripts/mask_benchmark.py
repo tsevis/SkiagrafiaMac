@@ -36,11 +36,15 @@ from PIL import Image
 
 DEFAULT_ENGINE = "/Applications/Skiagrafia.app/Contents/Resources/Engine/run-development-engine.sh"
 DEFAULT_CORE = Path(__file__).resolve().parents[2] / "skiagrafia"
+#: Every configuration states every quality option, so a change of default in
+#: the core's preferences cannot silently change what "baseline" means.
+_OFF = {"solidMasks": False, "verifyObjects": False, "refineEdges": False}
 CONFIGURATIONS = {
-    "baseline": {},
-    "solid": {"solidMasks": True},
-    "solid+verify": {"solidMasks": True, "verifyObjects": True},
-    "edges": {"refineEdges": True},
+    "baseline": _OFF,
+    "solid": {**_OFF, "solidMasks": True},
+    "solid+verify": {**_OFF, "solidMasks": True, "verifyObjects": True},
+    "edges": {**_OFF, "refineEdges": True},
+    "solid+edges": {**_OFF, "solidMasks": True, "refineEdges": True},
 }
 #: Boundary IoU band width, as a share of the image diagonal (the paper's 2%).
 BOUNDARY_FRACTION = 0.02
@@ -100,7 +104,10 @@ def deepest_pocket(mask: np.ndarray) -> float:
     contour = max(contours, key=cv2.contourArea)
     if len(contour) < 4:
         return 0.0
-    defects = cv2.convexityDefects(contour, cv2.convexHull(contour, returnPoints=False))
+    try:
+        defects = cv2.convexityDefects(contour, cv2.convexHull(contour, returnPoints=False))
+    except cv2.error:
+        return 0.0  # a self-intersecting outline; OpenCV cannot measure it
     if defects is None:
         return 0.0
     short_side = max(1, min(cv2.boundingRect(contour)[2:]))
