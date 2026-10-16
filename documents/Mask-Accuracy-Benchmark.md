@@ -67,8 +67,25 @@ picture on it), kept the real monitor, and rejected nothing else.
 
 **iPhone product photo**: solid masks took hole pixels from 1,175 to 0.
 
+## Ground truth that is not the object
+
+Two cut-outs have alpha that is not just the object:
+
+- `aniversary.png`: the alpha covers the grey oval backdrop behind the
+  Twentieth Anniversary Mac, not the computer. The pipeline cuts the computer,
+  speaker and keyboard correctly; nearly all of its "missed" pixels are the
+  backdrop. Excluded from the set.
+- `blueg3.png`: the alpha includes the shadow on the floor, which no object
+  cut includes. Kept, but it caps that image's score. Its top edge is white
+  on a white background, where edge refinement takes in slightly too much
+  (Boundary IoU 0.441 → 0.417), a real weakness.
+
+Without `aniversary.png`: solid masks +0.055 min(IoU, BIoU) on 35 paired
+images (0.400 → 0.455, 95% CI 0.045 to 0.066), better on all 35; edge
+refinement +0.073 on 36 (0.402 → 0.475, 95% CI 0.060 to 0.086), better on
+35, worse on blueg3.
+
 ## Not yet measured
 
-- Why aniversary.png scores IoU 0.53 under every configuration.
 - Ten images separate only large differences; the research notes estimate
   100 to 200 images for 1 to 2 IoU points.
