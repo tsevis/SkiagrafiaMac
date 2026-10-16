@@ -622,6 +622,7 @@ class AdapterOutputIsolationTests(unittest.TestCase):
             "textThreshold": 0.3,
             "solidMasks": True,
             "verifyObjects": True,
+            "refineEdges": True,
         }
         applied = self.adapter._preferences_with_options({}, options)
         unknown = sorted(set(applied) - set(DEFAULT_PREFERENCES))
@@ -632,6 +633,7 @@ class AdapterOutputIsolationTests(unittest.TestCase):
         self.assertEqual(applied["sam_box_threshold"], 0.4)
         self.assertIs(applied["solid_masks"], True)
         self.assertIs(applied["verify_objects"], True)
+        self.assertIs(applied["refine_edges"], True)
 
     def test_processing_options_leave_the_core_preferences_untouched(self) -> None:
         """The preferences dictionary belongs to the Tkinter application; a run

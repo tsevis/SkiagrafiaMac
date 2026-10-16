@@ -114,6 +114,7 @@ def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, c
 
     with contextlib.redirect_stdout(sys.stderr):
         sys.path.insert(0, str(legacy_root))
+        from core.factory import build_edge_refiner
         from core.orchestrator import PIPELINE_STEPS, Orchestrator
         from utils.preferences import load_preferences
 
@@ -133,6 +134,8 @@ def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, c
             selection_request,
             processing_options,
         )
+        # Built once: it keeps BiRefNet loaded across every image of the batch.
+        edge_refiner = build_edge_refiner(preferences)
         guide_path = _batch_knowledge_pack_path(state, output_directory)
         # The manifest froze whichever vocabulary the run started with.
         knowledge_pack = _resolve_knowledge_pack(state.get("presetID"), guide_path)
@@ -200,6 +203,7 @@ def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, c
                     text_threshold=float(preferences.get("sam_text_threshold", 0.25)),
                     solid_masks=bool(preferences.get("solid_masks", False)),
                     verify_objects=bool(preferences.get("verify_objects", False)),
+                    edge_refiner=edge_refiner,
                     progress_callback=report_progress,
                     knowledge_pack=knowledge_pack,
                 )
