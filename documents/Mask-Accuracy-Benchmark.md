@@ -50,8 +50,14 @@ self-intersecting outline; fixed since.
 Boundary IoU 0.387 → 0.455, better on nine of ten (aniversary.png got worse).
 On top of solid masks it adds nothing further (0.453). End to end through the
 engine on 140, se and 210 it reproduced the offline numbers exactly (BIoU
-0.505→0.608, 0.685→0.793, 0.629→0.773) at 12 to 20 s more per image with
-BiRefNet on the CPU. The part count differs between runs because the vision
+0.505→0.608, 0.685→0.793, 0.629→0.773) at 12 to 20 s more per image: about
+7 s to load BiRefNet, then 0.8 s per object on MPS.
+
+On all 37 cut-outs, paired (the core's refiner applied to the same baseline
+masks, so the labels are identical): mean Boundary IoU 0.391 → 0.462, IoU
+0.896 → 0.911, paired difference in min(IoU, BIoU) +0.071 (bootstrap 95% CI
+0.058 to 0.084). Better on 35, worse on 2 (aniversary 0.013 → 0.008, blueg3
+0.441 → 0.417). The part count differs between runs because the vision
 model proposes different part names each time, with or without it.
 
 **No ground truth, 4 Macs, first scan label** (128k, g4cube, imac_07_both,
@@ -63,8 +69,6 @@ picture on it), kept the real monitor, and rejected nothing else.
 
 ## Not yet measured
 
-- Refine edges on all 37 images, and on the GPU: BiRefNet's `deform_conv2d`
-  has no MPS kernel, so it runs on the CPU unless the engine is started with
-  `PYTORCH_ENABLE_MPS_FALLBACK=1`.
+- Why aniversary.png scores IoU 0.53 under every configuration.
 - Ten images separate only large differences; the research notes estimate
   100 to 200 images for 1 to 2 IoU points.
