@@ -14,6 +14,15 @@ class OperationCancelled(RuntimeError):
     """Marks a cooperative cancellation without fabricating a failed result."""
 
 
+def is_operation_failure(exc: BaseException) -> bool:
+    """Whether an exception is a failed operation rather than the interpreter
+    stopping. pyo3 raises a Rust panic (VTracer's, for one) as
+    `PanicException`, which derives from BaseException and so slips past
+    `except Exception`; it is matched by name because its module exists only
+    once a pyo3 extension has loaded."""
+    return isinstance(exc, Exception) or type(exc).__name__ == "PanicException"
+
+
 def _emit(
     request_id: str,
     kind: str,
