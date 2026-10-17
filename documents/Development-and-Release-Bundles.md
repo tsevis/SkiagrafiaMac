@@ -39,20 +39,31 @@ sandboxed nested-helper authorization design. A future sandboxed build must
 verify that the signed helper receives the appropriate scoped access for every
 source read and batch-resume path on supported macOS versions.
 
+## Signed and notarized disk image
+
+`Scripts/notarize-dmg.sh` turns the release build into a distributable disk
+image. It runs `Scripts/build-app.sh release`, re-signs every Mach-O in
+`.build/Skiagrafia.app` bottom-up with the Developer ID Application identity,
+hardened runtime and a secure timestamp (never `--deep`), builds
+`.build/Skiagrafia-<version>.dmg` from a 755 staging folder with an
+`Applications` link, signs the image, submits it to the Apple notary service,
+staples the ticket, and asks Gatekeeper about both the image and the app inside
+it. `--sign-only` stops before the submission.
+
+Credentials stay in the keychain: the signing identity's private key and the
+`crewlistr-notary` notarytool profile. The script holds neither.
+
 ## Not completed by this repository
 
-No release packaging action is simulated by the development build. In
-particular, this repository does not contain:
+Only the native app shell is signed and notarized. The disk image still
+carries the development adapter described above, so a notarized app is not a
+self-contained one. This repository does not yet contain:
 
 - a relocatable embedded Python runtime and its fully signed native packages;
 - bundled MLX/SAM assets or model checkpoints;
-- a Developer ID Application certificate, hardened-runtime entitlements, or
-  a signing identity;
-- notarization credentials, a notarization submission, or a stapled ticket;
-- a completed sandbox authorization validation for the external helper.
+- a sandboxed engine helper, its entitlements, or a completed sandbox
+  authorization validation for it.
 
-A real release bundle must supply those assets and credentials, sign every
-nested executable/native library with the appropriate Developer ID identity,
-enable the required hardened-runtime configuration, pass offline validation,
-then submit and staple notarization. Until that work exists, the correct
-release state is “development-only ad-hoc build”, not “signed and notarized”.
+Until those exist, a notarized build still needs the sibling `skiagrafia`
+checkout, its Python environment and local models on the machine that runs it,
+and preflight reports whichever of them is missing.
