@@ -9,8 +9,12 @@ installations remain optional engine backends.
 
 ## Installing a release build
 
-The disk image on the [Releases](https://github.com/tsevis/SkiagrafiaMac/releases)
-page holds the native app only. It is signed with a Developer ID and
+Current version: **0.1.0**, released 17 October 2026. Download
+[`Skiagrafia-0.1.0.dmg`](https://github.com/tsevis/SkiagrafiaMac/releases/download/v0.1.0/Skiagrafia-0.1.0.dmg)
+from the [v0.1.0 release](https://github.com/tsevis/SkiagrafiaMac/releases/tag/v0.1.0),
+which also lists its SHA-256 and the core version to pair it with.
+
+The disk image holds the native app only. It is signed with a Developer ID and
 notarized by Apple, but it does **not** contain Python, the ML pipeline or
 any model. It drives a local checkout of the Python core, which you install
 separately. Without that checkout the app opens but cannot scan or process.
@@ -43,7 +47,8 @@ Open `Skiagrafia-<version>.dmg` and drag `Skiagrafia.app` onto
 an app downloaded from the internet.
 
 A build made from this checkout with `Scripts/make-dmg.sh` is only ad-hoc
-signed. On another Mac, allow it under
+signed (`Scripts/notarize-dmg.sh` makes the signed, notarized image instead;
+it needs the Developer ID identity and notary profile in the keychain). On another Mac, allow it under
 **System Settings → Privacy & Security → Open Anyway**, or clear the
 download quarantine:
 
@@ -112,7 +117,8 @@ assembling it, copies the development JSON-Lines helper into
 LaunchServices can run the rebuilt `.app`. The built `.app` finds that helper
 automatically; a helper path in Settings is only an optional local override.
 This is not a bundled Python runtime, Developer ID signature, or notarized
-distribution build.
+distribution build; `Scripts/notarize-dmg.sh` produces the Developer ID
+signed, notarized disk image that is published as a release.
 
 The current Single Image slice provides image import and drag-and-drop, a live
 semantic scan/review step, confirmed-label processing, actual local mask
