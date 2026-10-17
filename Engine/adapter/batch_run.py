@@ -19,7 +19,7 @@ from .batch_state import _batch_knowledge_pack_path, _load_batch_state, _new_bat
 from .batch_triage import _batch_job_triage
 from .environment import _apply_native_preference_overrides, _effective_segmentation_backend, _legacy_root, _mlx_python_executable, _mlx_source_directory
 from .mlx_bridge import MLXSAM3SubprocessBridge
-from .protocol import OperationCancelled, _emit
+from .protocol import OperationCancelled, _emit, is_operation_failure
 from .job_status import TERMINAL_STATUSES, JobStatus
 from .presets import _resolve_knowledge_pack
 from .processing_options import _interrogation_overrides, _preferences_with_options
@@ -242,7 +242,9 @@ def _run_batch(request_id: str, state: dict[str, Any], output_directory: Path, c
                         }
                 except OperationCancelled:
                     raise
-                except Exception as exc:
+                except BaseException as exc:
+                    if not is_operation_failure(exc):
+                        raise
                     job = {**job, "status": JobStatus.FAILED, "message": str(exc)}
                 state = _state_with_job(state, position, job)
                 _write_batch_state(output_directory, state)

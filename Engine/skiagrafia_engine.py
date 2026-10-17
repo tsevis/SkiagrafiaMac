@@ -131,6 +131,7 @@ from adapter.protocol import (
     _emit,
     _request_id_for_error,
     _setup_component,
+    is_operation_failure,
     _validate_initial_request,
 )
 from adapter.validation import (
@@ -461,7 +462,9 @@ def _run_operation(
             raise ValueError(f"Unsupported method: {method}")
     except OperationCancelled:
         _emit(request_id, "cancelled", "Local operation cancelled")
-    except Exception as exc:
+    except BaseException as exc:
+        if not is_operation_failure(exc):
+            raise
         _emit(request_id, "failed", str(exc))
         traceback.print_exc(file=sys.stderr)
 
