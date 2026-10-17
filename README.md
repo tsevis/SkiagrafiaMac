@@ -10,9 +10,9 @@ installations remain optional engine backends.
 ## Installing a release build
 
 The disk image on the [Releases](https://github.com/tsevis/SkiagrafiaMac/releases)
-page holds the native app only. It is a development build: ad-hoc signed,
-not notarized, and it does **not** contain Python, the ML pipeline or any
-model. It drives a local checkout of the Python core, which you install
+page holds the native app only. It is signed with a Developer ID and
+notarized by Apple, but it does **not** contain Python, the ML pipeline or
+any model. It drives a local checkout of the Python core, which you install
 separately. Without that checkout the app opens but cannot scan or process.
 
 **Requirements**
@@ -39,8 +39,11 @@ its files go. Quit the core's app when the wizard reports everything ready.
 **2. Install the app**
 
 Open `Skiagrafia-<version>.dmg` and drag `Skiagrafia.app` onto
-`Applications`. Because the app is not notarized, macOS blocks the first
-launch. Either open it once, then allow it under
+`Applications`. It opens like any notarized app; macOS asks once to confirm
+an app downloaded from the internet.
+
+A build made from this checkout with `Scripts/make-dmg.sh` is only ad-hoc
+signed. On another Mac, allow it under
 **System Settings → Privacy & Security → Open Anyway**, or clear the
 download quarantine:
 
