@@ -7,6 +7,72 @@ engine helper through a versioned JSON Lines protocol. It does not depend on
 GitHub or a hosted service at runtime. Existing local Ollama or llama.cpp
 installations remain optional engine backends.
 
+## Installing a release build
+
+The disk image on the [Releases](https://github.com/tsevis/SkiagrafiaMac/releases)
+page holds the native app only. It is a development build: ad-hoc signed,
+not notarized, and it does **not** contain Python, the ML pipeline or any
+model. It drives a local checkout of the Python core, which you install
+separately. Without that checkout the app opens but cannot scan or process.
+
+**Requirements**
+
+- A Mac with Apple Silicon (the binary is arm64 only) and macOS 14 or later.
+- [`uv`](https://docs.astral.sh/uv/), to create the core's Python 3.13
+  environment.
+- A local VLM backend for scanning: Ollama, or llama.cpp's `llama-server`.
+
+**1. Install the Python core and its models**
+
+```bash
+git clone https://github.com/tsevis/skiagrafia.git ~/skiagrafia
+cd ~/skiagrafia
+uv sync --locked --group dev
+./run.sh
+```
+
+Running the core's own app once opens its setup wizard, which downloads the
+missing segmentation weights (GroundingDINO, SAM 2.1, VitMatte) and checks
+the VLM backend. MLX SAM 3 is optional; the core's README describes where
+its files go. Quit the core's app when the wizard reports everything ready.
+
+**2. Install the app**
+
+Open `Skiagrafia-<version>.dmg` and drag `Skiagrafia.app` onto
+`Applications`. Because the app is not notarized, macOS blocks the first
+launch. Either open it once, then allow it under
+**System Settings → Privacy & Security → Open Anyway**, or clear the
+download quarantine:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Skiagrafia.app
+```
+
+**3. Tell the app where the core is**
+
+A copy in `/Applications` cannot find the core by itself (a build inside
+this checkout finds its sibling folder automatically). Point it at your
+checkout:
+
+```bash
+defaults write local.tsevis.skiagrafia legacySourcePath ~/skiagrafia
+```
+
+If your models live outside the core's default models directory, set that
+too:
+
+```bash
+defaults write local.tsevis.skiagrafia modelsDirectory /path/to/models
+```
+
+**4. Check it**
+
+Launch the app. Its startup check lists every component (Python runtime,
+core, VLM, model library, MLX SAM 3) and keeps **Process** disabled until
+they are ready, naming what is missing. The app never edits the core's
+`~/.config/skiagrafia/preferences.json`; backend choices made in its Settings
+window apply only to the app.
+
 ## Development
 
 ```bash
