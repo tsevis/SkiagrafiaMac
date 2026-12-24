@@ -7,6 +7,11 @@ final class JSONLinesEngineClient: @unchecked Sendable, EngineClient {
     /// terminal event before the client terminates it.
     static let defaultCancellationGrace: TimeInterval = 5
 
+    /// How long a terminated helper is given to stop the model server it owns
+    /// before it is killed. Native code that never returns to the interpreter
+    /// never runs the helper's own signal handler.
+    static let defaultTerminationGrace: TimeInterval = 4
+
     /// Diagnostics are advisory, so a grandchild still holding the write end
     /// of the pipe is never allowed to gate an otherwise finished run.
     private static let diagnosticsDrainLimit: TimeInterval = 1
@@ -14,17 +19,20 @@ final class JSONLinesEngineClient: @unchecked Sendable, EngineClient {
     private let helperURL: URL
     private let environment: [String: String]
     private let cancellationGrace: TimeInterval
+    private let terminationGrace: TimeInterval
     private let lock = NSLock()
     private var sessions: [UUID: EngineProcessSession] = [:]
 
     init(
         helperURL: URL,
         environment: [String: String] = [:],
-        cancellationGrace: TimeInterval = JSONLinesEngineClient.defaultCancellationGrace
+        cancellationGrace: TimeInterval = JSONLinesEngineClient.defaultCancellationGrace,
+        terminationGrace: TimeInterval = JSONLinesEngineClient.defaultTerminationGrace
     ) {
         self.helperURL = helperURL
         self.environment = environment
         self.cancellationGrace = cancellationGrace
+        self.terminationGrace = terminationGrace
     }
 
     func setupStatus(id: UUID) -> AsyncThrowingStream<EngineEvent, Error> {
@@ -66,7 +74,8 @@ final class JSONLinesEngineClient: @unchecked Sendable, EngineClient {
         AsyncThrowingStream { continuation in
             let session = EngineProcessSession(
                 requestID: request.id,
-                cancellationGrace: cancellationGrace
+                cancellationGrace: cancellationGrace,
+                terminationGrace: terminationGrace
             )
             register(session, for: request.id)
 
@@ -139,9 +148,10 @@ final class JSONLinesEngineClient: @unchecked Sendable, EngineClient {
         process.standardOutput = output
         process.standardError = diagnostics
 
+        EngineProcessSession.disableBrokenPipeSignal(on: input.fileHandleForWriting)
         try process.run()
         defer {
-            if process.isRunning { process.terminate() }
+            EngineProcessSession.stop(process, killingAfter: session.terminationGrace)
             process.waitUntilExit()
         }
 
@@ -240,16 +250,24 @@ private final class DiagnosticsBuffer: @unchecked Sendable {
     }
 }
 
-private final class EngineProcessSession: @unchecked Sendable {
+/// `Process` is not Sendable; the state read through this and the signal sent
+/// are safe from any thread.
+private struct StoppingProcess: @unchecked Sendable {
+    let process: Process
+}
+
+final class EngineProcessSession: @unchecked Sendable {
     private let requestID: UUID
     private let cancellationGrace: TimeInterval
+    let terminationGrace: TimeInterval
     private let lock = NSLock()
     private var process: Process?
     private var input: FileHandle?
     private var cancellationSent = false
     private var terminated = false
 
-    init(requestID: UUID, cancellationGrace: TimeInterval) {
+    init(requestID: UUID, cancellationGrace: TimeInterval, terminationGrace: TimeInterval) {
+        self.terminationGrace = terminationGrace
         self.requestID = requestID
         self.cancellationGrace = cancellationGrace
     }
@@ -282,6 +300,24 @@ private final class EngineProcessSession: @unchecked Sendable {
             throw EngineClientError.processFailed("The local engine input pipe closed unexpectedly.")
         }
         try Self.write(data + Data([0x0A]), to: handle)
+    }
+
+    /// A write to a pipe whose reader has exited raises SIGPIPE, whose default
+    /// action ends this whole process before any error can be thrown. With the
+    /// signal off for this descriptor, the write fails with EPIPE instead.
+    static func disableBrokenPipeSignal(on handle: FileHandle) {
+        _ = fcntl(handle.fileDescriptor, F_SETNOSIGPIPE, 1)
+    }
+
+    /// Asks a helper to exit, and kills it if it is still there after `grace`.
+    static func stop(_ process: Process, killingAfter grace: TimeInterval) {
+        guard process.isRunning else { return }
+        process.terminate()
+        let stopping = StoppingProcess(process: process)
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + grace) {
+            guard stopping.process.isRunning else { return }
+            kill(stopping.process.processIdentifier, SIGKILL)
+        }
     }
 
     /// `FileHandle.write(_:)` raises an Objective-C exception on a closed
@@ -339,7 +375,7 @@ private final class EngineProcessSession: @unchecked Sendable {
         lock.lock()
         terminated = true
         lock.unlock()
-        running.terminate()
+        Self.stop(running, killingAfter: terminationGrace)
     }
 
     func closeInput() {

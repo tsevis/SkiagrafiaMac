@@ -57,7 +57,12 @@ def _emit(
         # Third-party ML dependencies are allowed to log to `sys.stdout`.
         # Protocol output must remain on the original process stdout even
         # while their chatter is redirected to stderr below.
-        print(json.dumps(event), file=sys.__stdout__, flush=True)
+        try:
+            print(json.dumps(event), file=sys.__stdout__, flush=True)
+        except BrokenPipeError as exc:
+            # The app has gone. Any other error would be recorded against the
+            # image in progress, and a resume skips a failed image.
+            raise OperationCancelled("The application is no longer listening.") from exc
 
 
 def _setup_component(

@@ -220,6 +220,9 @@ final class BatchModel: ObservableObject {
     }
 
     private func loadFolder(from access: SecurityScopedFolderAccess, saveAuthorization: Bool) {
+        // A running helper keeps working on the batch it was given. Replacing
+        // the state under it would arm Start for a second one beside it.
+        guard !phase.isWorking else { return }
         let url = access.url
         guard url.isFileURL else {
             phase = .failed(message: "The selected batch folder must be local.")
@@ -299,6 +302,7 @@ final class BatchModel: ObservableObject {
     }
 
     private func restoreBatch(from access: SecurityScopedFolderAccess, saveAuthorization: Bool) {
+        guard !phase.isWorking else { return }
         let url = access.url
         guard url.isFileURL else {
             phase = .failed(message: "The selected batch folder must be local.")
