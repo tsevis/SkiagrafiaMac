@@ -7,11 +7,13 @@ engine helper through a versioned JSON Lines protocol. It does not depend on
 GitHub or a hosted service at runtime. Existing local Ollama or llama.cpp
 installations remain optional engine backends.
 
+How to use it: the [user manual](documents/MANUAL.md).
+
 ## Installing a release build
 
-Current version: **0.1.0**, released 17 October 2026. Download
-[`Skiagrafia-0.1.0.dmg`](https://github.com/tsevis/SkiagrafiaMac/releases/download/v0.1.0/Skiagrafia-0.1.0.dmg)
-from the [v0.1.0 release](https://github.com/tsevis/SkiagrafiaMac/releases/tag/v0.1.0),
+Current version: **0.1.1**, released 25 December 2026. Download
+[`Skiagrafia-0.1.1.dmg`](https://github.com/tsevis/SkiagrafiaMac/releases/download/v0.1.1/Skiagrafia-0.1.1.dmg)
+from the [v0.1.1 release](https://github.com/tsevis/SkiagrafiaMac/releases/tag/v0.1.1),
 which also lists its SHA-256 and the core version to pair it with.
 
 The disk image holds the native app only. It is signed with a Developer ID and
@@ -165,7 +167,8 @@ batch never silently reads a subsequently changed guide file.
 The helper copies only that reviewed selection into an isolated batch staging directory,
 processes jobs sequentially with the real local pipeline, and writes durable
 per-job status and actual SVG/TIFF metadata under the batch output directory.
-Interrupted pending jobs can be resumed; missing completed outputs are never
+Quitting the app stops the helper, and the image in progress returns to
+pending. Interrupted pending jobs can be resumed; missing completed outputs are never
 presented as valid and are queued for processing again. A failed input remains
 visible as failed while the remaining inputs continue, and can be retried
 explicitly without re-running completed jobs. The Batch view calculates its
