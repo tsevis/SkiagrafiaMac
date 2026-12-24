@@ -79,11 +79,7 @@ private struct BatchControlsSidebar: View {
     @EnvironmentObject private var batch: BatchModel
 
     var body: some View {
-        Form {
-            Section {
-                WorkspaceModePicker()
-            }
-
+        WorkspaceSidebar {
             Section("Local engine") {
                 EngineReadinessView(readiness: batch.engineReadiness)
                 Button("Check Local Engine", systemImage: "arrow.clockwise") {
@@ -331,7 +327,6 @@ private struct BatchControlsSidebar: View {
                 }
             }
         }
-        .formStyle(.grouped)
     }
 }
 
