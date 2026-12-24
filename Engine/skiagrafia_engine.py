@@ -27,6 +27,12 @@ _ENGINE_DIRECTORY = str(Path(__file__).resolve().parent)
 if _ENGINE_DIRECTORY not in sys.path:
     sys.path.insert(0, _ENGINE_DIRECTORY)
 
+# Installed, this directory is inside the signed app, and a bytecode cache
+# written there breaks the signature. Restored below, so the local core and its
+# packages keep theirs.
+_writes_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+
 # Re-exported so this module keeps presenting the adapter's whole surface,
 # which the protocol tests address directly.
 from adapter.batch_outputs import (
@@ -143,6 +149,8 @@ from adapter.validation import (
     _stage_source_for_pipeline,
     _validated_output_path,
 )
+
+sys.dont_write_bytecode = _writes_no_bytecode
 
 
 def _scan_completion_message(candidates: list[dict[str, Any]]) -> str:
