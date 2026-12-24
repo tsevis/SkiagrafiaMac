@@ -7,13 +7,16 @@ struct WorkspaceView: View {
     var body: some View {
         NavigationSplitView {
             ControlsSidebar()
+                .aboveStatusBar()
                 .navigationSplitViewColumnWidth(min: 250, ideal: 280, max: 340)
         } content: {
             ImageCanvasView()
+                .aboveStatusBar()
                 .navigationSplitViewColumnWidth(min: 520, ideal: 760)
         } detail: {
             LayersSidebar()
                 .belowTitleBar()
+                .aboveStatusBar()
                 .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 380)
         }
         .task {
