@@ -232,3 +232,10 @@ When MLX SAM 3 returns several real proposals for a manual box, the adapter
 selects the one with the highest mask-to-prompt IoU (then model confidence).
 An empty result or a mask with no intersection with the drawn box remains an
 explicit processing error; it is never turned into a rectangular substitute.
+
+## License
+
+[MIT](LICENSE), except the Tsevis logo, which is not licensed for reuse:
+remove or replace it in modified versions. The Python core and the models are
+separate and have their own licences; see the
+[core's README](https://github.com/tsevis/skiagrafia#readme).
