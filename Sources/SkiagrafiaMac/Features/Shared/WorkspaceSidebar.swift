@@ -19,3 +19,14 @@ struct WorkspaceSidebar<Steps: View>: View {
         }
     }
 }
+
+extension View {
+    /// Keeps a scrolling column out of the title bar, for the reason given on
+    /// `WorkspaceSidebar`. The divider is the sibling that touches the top.
+    func belowTitleBar() -> some View {
+        VStack(spacing: 0) {
+            Divider()
+            self
+        }
+    }
+}

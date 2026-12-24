@@ -10,9 +10,11 @@ struct BatchView: View {
                 .navigationSplitViewColumnWidth(min: 250, ideal: 280, max: 340)
         } content: {
             BatchOverview()
+                .belowTitleBar()
                 .navigationSplitViewColumnWidth(min: 520, ideal: 760)
         } detail: {
             BatchJobsSidebar()
+                .belowTitleBar()
                 .navigationSplitViewColumnWidth(min: 280, ideal: 330, max: 400)
         }
         .task {

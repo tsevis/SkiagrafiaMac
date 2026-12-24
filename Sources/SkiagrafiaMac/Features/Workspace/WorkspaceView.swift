@@ -13,6 +13,7 @@ struct WorkspaceView: View {
                 .navigationSplitViewColumnWidth(min: 520, ideal: 760)
         } detail: {
             LayersSidebar()
+                .belowTitleBar()
                 .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 380)
         }
         .task {
