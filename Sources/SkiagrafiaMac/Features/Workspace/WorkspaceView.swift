@@ -13,6 +13,7 @@ struct WorkspaceView: View {
                 .navigationSplitViewColumnWidth(min: 520, ideal: 760)
         } detail: {
             LayersSidebar()
+                .belowTitleBar()
                 .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 380)
         }
         .task {
@@ -61,11 +62,7 @@ private struct ControlsSidebar: View {
     @EnvironmentObject private var workspace: WorkspaceModel
 
     var body: some View {
-        Form {
-            Section {
-                WorkspaceModePicker()
-            }
-
+        WorkspaceSidebar {
             Section("Local engine") {
                 EngineReadinessView(readiness: workspace.engineReadiness)
 
@@ -282,7 +279,6 @@ private struct ControlsSidebar: View {
                 }
             }
         }
-        .formStyle(.grouped)
     }
 }
 

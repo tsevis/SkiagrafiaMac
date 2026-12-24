@@ -22,15 +22,16 @@ SOFTWARE.
 
 ---
 
-Exception: the Tsevis logo
+Exceptions: the Tsevis logo and the artwork
 
-The licence above does not cover the Tsevis logo (the white standing figure
-with outstretched arms on a blue square), in any file or form, including:
+The licence above does not cover the following, in any file or form:
 
-- Sources/SkiagrafiaMac/Resources/TVDLogo.pdf
-- Sources/SkiagrafiaMac/Resources/TVDLogo.png
-- the logo where it appears in Sources/SkiagrafiaMac/Resources/SplashKeyArt.png
+- the Tsevis logo (the white standing figure with outstretched arms on a blue
+  square), including Sources/SkiagrafiaMac/Resources/TVDLogo.pdf and
+  Sources/SkiagrafiaMac/Resources/TVDLogo.png
+- the splash artwork, Sources/SkiagrafiaMac/Resources/SplashKeyArt.png
+- every image in Scripts/artwork
 
-The logo is Copyright (c) Charis Tsevis, all rights reserved. It may be
+These are Copyright (c) Charis Tsevis, all rights reserved. They may be
 redistributed only as part of unmodified copies of this software. Remove or
-replace it in any modified version.
+replace them in any modified version.

@@ -10,9 +10,11 @@ struct BatchView: View {
                 .navigationSplitViewColumnWidth(min: 250, ideal: 280, max: 340)
         } content: {
             BatchOverview()
+                .belowTitleBar()
                 .navigationSplitViewColumnWidth(min: 520, ideal: 760)
         } detail: {
             BatchJobsSidebar()
+                .belowTitleBar()
                 .navigationSplitViewColumnWidth(min: 280, ideal: 330, max: 400)
         }
         .task {
@@ -79,11 +81,7 @@ private struct BatchControlsSidebar: View {
     @EnvironmentObject private var batch: BatchModel
 
     var body: some View {
-        Form {
-            Section {
-                WorkspaceModePicker()
-            }
-
+        WorkspaceSidebar {
             Section("Local engine") {
                 EngineReadinessView(readiness: batch.engineReadiness)
                 Button("Check Local Engine", systemImage: "arrow.clockwise") {
@@ -331,7 +329,6 @@ private struct BatchControlsSidebar: View {
                 }
             }
         }
-        .formStyle(.grouped)
     }
 }
 
