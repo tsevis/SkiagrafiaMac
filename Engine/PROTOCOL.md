@@ -338,6 +338,11 @@ Cancellation is cooperative: the adapter stops at the next safe pipeline
 boundary, releases its pipeline cache, and reports `cancelled`. The native app
 may subsequently start a new isolated helper process.
 
+Closing the helper's stdin before the operation has ended is also a
+cancellation: it means the application is gone. An unfinished batch image
+returns to `pending` and the batch can be resumed. On `SIGTERM` the helper
+stops the local core's managed `llama-server`, if it started one, and exits.
+
 ## Events
 
 ```json

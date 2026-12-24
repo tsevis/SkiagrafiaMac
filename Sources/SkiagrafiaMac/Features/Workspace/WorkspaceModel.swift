@@ -130,9 +130,10 @@ final class WorkspaceModel: ObservableObject {
                 return opening + " MLX SAM 3 receives it as a real geometric prompt."
             case "sam2":
                 return opening + " The local engine uses it as a real SAM 2.1 prompt."
-            default:
-                return opening + " The local engine reports its segmentation backend as "
-                    + "\(status.effectiveSegmentationBackend)."
+            case let backend?:
+                return opening + " The local engine reports its segmentation backend as \(backend)."
+            case nil:
+                return opening + " The local engine did not report which backend will receive it."
             }
         case .unknown, .checking:
             return opening + " Check Local Engine to see which backend will receive it."
@@ -396,9 +397,7 @@ final class WorkspaceModel: ObservableObject {
             activeEngine = engine
             activeRequestID = requestID
             activeOperation = .process
-            processedLayers = []
-            outputs = nil
-            hiddenLayerIDs = []
+            clearProcessedResults()
             phase = .processing(progress: 0, message: "Preparing local pipeline")
 
             let request = ProcessRequest(

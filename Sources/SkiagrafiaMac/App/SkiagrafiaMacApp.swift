@@ -94,11 +94,13 @@ struct SkiagrafiaMacApp: App {
                     batch.requestFolderImport()
                 }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
+                .disabled(batch.phase.isWorking)
 
                 Button("Open Existing Batch…") {
                     show(.batch)
                     batch.requestExistingBatchImport()
                 }
+                .disabled(batch.phase.isWorking)
 
                 Button("Start Local Batch") {
                     batch.start()

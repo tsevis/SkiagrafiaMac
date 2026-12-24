@@ -428,20 +428,21 @@ private struct MaskOverlay: View {
     let opacity: Double
 
     var body: some View {
-        if let mask = NSImage(contentsOf: layer.maskURL) {
-            Image(nsImage: mask)
+        // Every pixel: the canvas zooms in far enough to judge a mask's edge.
+        LocalImage(url: layer.maskURL, maxPixelSize: nil) { mask in
+            mask
                 .resizable()
                 .interpolation(.none)
                 .aspectRatio(contentMode: .fill)
                 .colorMultiply(color(for: layer.id))
                 .opacity(opacity)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        } else {
+        } missing: {
             // A missing local preview must never be replaced with a fabricated
             // mask. The layers panel continues to show its actionable path.
             EmptyView()
         }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func color(for id: String) -> Color {

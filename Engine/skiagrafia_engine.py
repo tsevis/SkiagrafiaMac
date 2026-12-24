@@ -9,26 +9,15 @@ safe pipeline boundary.
 from __future__ import annotations
 
 import contextlib
-import hashlib
-import ipaddress
 import json
-import math
 import os
-import select
-import shutil
-import subprocess
-import tempfile
 import sys
 import threading
-import time
 import traceback
-import uuid
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlparse
 
-import numpy as np
-from PIL import Image, ImageOps
+import numpy as np  # noqa: F401 -- the adapter tests reach it through this module
 
 # This module is also loaded by absolute path -- by the adapter's test
 # suite and by the development bundle's launcher -- where the interpreter
@@ -93,6 +82,7 @@ from adapter.layers import (
     _process_outputs,
     _write_mask_preview,
 )
+from adapter.lifetime import CommandReader, install_termination_handler
 from adapter.mlx_bridge import (
     _spatially_ordered,
     MLXSAM3SubprocessBridge,
@@ -484,7 +474,9 @@ def _handle_cancel(command: dict[str, Any], active_id: str, cancel_event: thread
 
 
 def main() -> int:
-    raw = sys.stdin.readline()
+    install_termination_handler()
+    commands = CommandReader(sys.stdin.fileno())
+    raw = commands.read_line()
     if not raw:
         return 0
 
@@ -506,16 +498,17 @@ def main() -> int:
     worker = threading.Thread(target=_run_operation, args=(request, cancel_event), daemon=True)
     worker.start()
 
-    # The app keeps stdin open until it receives a terminal operation event.
-    # Polling with select lets this thread accept `cancel` without blocking the
-    # worker or requiring a socket/server.
+    # The app keeps stdin open until it receives a terminal operation event, so
+    # input that ends before then means the app is gone. Cancelling leaves a
+    # batch resumable; carrying on would hold the GPU for nobody, and the next
+    # event would hit a broken pipe and record a sound image as failed.
     while worker.is_alive():
-        readable, _, _ = select.select([sys.stdin], [], [], 0.1)
-        if not readable:
-            continue
-        command_raw = sys.stdin.readline()
-        if not command_raw:
-            time.sleep(0.05)
+        if commands.closed:
+            cancel_event.set()
+            worker.join()
+            break
+        command_raw = commands.poll_line(0.1)
+        if not command_raw.strip():
             continue
         try:
             command = json.loads(command_raw)

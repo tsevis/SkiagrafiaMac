@@ -37,10 +37,12 @@ struct BatchView: View {
                 Button("Choose Folder…", systemImage: "folder.badge.plus") {
                     batch.requestFolderImport()
                 }
+                .disabled(batch.phase.isWorking)
 
                 Button("Open Existing Batch…", systemImage: "folder") {
                     batch.requestExistingBatchImport()
                 }
+                .disabled(batch.phase.isWorking)
 
                 Button("Start Batch", systemImage: "play.fill") {
                     batch.start()
@@ -109,13 +111,16 @@ private struct BatchControlsSidebar: View {
                 Button("Choose Folder…", systemImage: "folder.badge.plus") {
                     batch.requestFolderImport()
                 }
+                .disabled(batch.phase.isWorking)
                 Button("Open Existing Batch…", systemImage: "folder") {
                     batch.requestExistingBatchImport()
                 }
+                .disabled(batch.phase.isWorking)
                 if batch.hasRestorableAuthorizedBatch {
                     Button("Restore Last Authorized Batch", systemImage: "arrow.clockwise.circle") {
                         batch.restoreLastAuthorizedBatchIfAvailable()
                     }
+                    .disabled(batch.phase.isWorking)
                 }
                 if let guideWarning = batch.domainGuideWarning {
                     Label(guideWarning, systemImage: "exclamationmark.triangle")
@@ -158,6 +163,7 @@ private struct BatchControlsSidebar: View {
                                 batch.openRecentBatch(outputDirectory)
                             }
                             .lineLimit(1)
+                            .disabled(batch.phase.isWorking)
                             Spacer()
                             Button("Forget", systemImage: "xmark.circle") {
                                 batch.forgetRecentBatch(outputDirectory)
@@ -333,7 +339,15 @@ private struct BatchOverview: View {
     @EnvironmentObject private var batch: BatchModel
     private let columns = [GridItem(.adaptive(minimum: 126, maximum: 170), spacing: 12)]
 
+    private var jobsBySource: [URL: EngineBatchJob] {
+        Dictionary(
+            (batch.batchStatus?.jobs ?? []).map { ($0.sourceURL, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
+
     var body: some View {
+        let jobsBySource = jobsBySource
         Group {
             if batch.imageURLs.isEmpty {
                 ContentUnavailableView(
@@ -360,7 +374,7 @@ private struct BatchOverview: View {
                             ForEach(batch.imageURLs, id: \.self) { sourceURL in
                                 BatchSourceCard(
                                     sourceURL: sourceURL,
-                                    job: batch.batchStatus?.jobs.first { $0.sourceURL == sourceURL },
+                                    job: jobsBySource[sourceURL],
                                     isIncluded: batch.selectedSourceURLs.contains(sourceURL),
                                     isSelectionEnabled: !batch.phase.isWorking,
                                     labels: batch.confirmedLabels,
@@ -479,6 +493,9 @@ private struct BatchMetric: View {
 }
 
 private struct BatchSourceCard: View {
+    /// The widest card, 170 points, at Retina scale.
+    private static let maxPreviewPixelSize = 340
+
     let sourceURL: URL
     let job: EngineBatchJob?
     let isIncluded: Bool
@@ -495,12 +512,12 @@ private struct BatchSourceCard: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 8)
                     .fill(.quaternary)
-                if let image = NSImage(contentsOf: sourceURL) {
-                    Image(nsImage: image)
+                LocalImage(url: sourceURL, maxPixelSize: Self.maxPreviewPixelSize) { image in
+                    image
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .padding(5)
-                } else {
+                } missing: {
                     Image(systemName: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
                 }

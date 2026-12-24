@@ -546,18 +546,21 @@ private struct ProcessedLayerRow: View {
 }
 
 private struct MaskThumbnail: View {
+    /// The 38-point row icon at Retina scale.
+    private static let maxPixelSize = 76
+
     let url: URL
 
     var body: some View {
         ZStack {
             Checkerboard()
-            if let image = NSImage(contentsOf: url) {
-                Image(nsImage: image)
+            LocalImage(url: url, maxPixelSize: Self.maxPixelSize) { image in
+                image
                     .resizable()
                     .interpolation(.none)
                     .aspectRatio(contentMode: .fit)
                     .padding(2)
-            } else {
+            } missing: {
                 Image(systemName: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
             }

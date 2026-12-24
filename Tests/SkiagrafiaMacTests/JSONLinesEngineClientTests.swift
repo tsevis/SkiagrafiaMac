@@ -169,4 +169,45 @@ struct JSONLinesEngineClientTests {
             "Expected the client to report terminating the helper, got: \(outcome)"
         )
     }
+
+    // MARK: - A helper that cannot be reached must not take the app with it
+
+    /// Catches: SIGPIPE. Writing to a pipe whose reader has exited raises it,
+    /// its default action ends the whole process, and no Swift `catch` runs.
+    @Test func writingToAnExitedHelperThrowsInsteadOfEndingTheApp() throws {
+        let pipe = Pipe()
+        EngineProcessSession.disableBrokenPipeSignal(on: pipe.fileHandleForWriting)
+        // Asked of the descriptor rather than provoked: the failure being
+        // guarded against would end the test run itself.
+        try #require(fcntl(pipe.fileHandleForWriting.fileDescriptor, F_GETNOSIGPIPE) == 1)
+        try pipe.fileHandleForReading.close()
+        #expect(throws: (any Error).self) {
+            try pipe.fileHandleForWriting.write(contentsOf: Data("x".utf8))
+        }
+    }
+
+    /// Catches: a helper deaf to SIGTERM -- native code that never returns to
+    /// the interpreter -- keeping the stream open and the GPU busy.
+    @Test func aHelperThatIgnoresTerminationIsKilled() async throws {
+        let id = UUID()
+        let fixture = try Self.helper("""
+        trap '' TERM
+        printf '{"version":"1","id":"%s","kind":"started","message":"working"}\\n' "$ENGINE_TEST_ID"
+        for _ in $(seq 1 100); do sleep 0.1; done
+        """)
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let client = JSONLinesEngineClient(
+            helperURL: fixture.url,
+            environment: ["ENGINE_TEST_ID": id.uuidString],
+            cancellationGrace: 0.2,
+            terminationGrace: 0.2
+        )
+        let started = Date()
+        await #expect(throws: EngineClientError.self) {
+            for try await event in client.setupStatus(id: id) where event.kind == .started {
+                client.cancel(id)
+            }
+        }
+        #expect(Date().timeIntervalSince(started) < 5)
+    }
 }
