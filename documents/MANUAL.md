@@ -1,6 +1,6 @@
 # Skiagrafia for macOS: User Manual
 
-*Version 0.1.1*
+*Version 0.1.2*
 
 Skiagrafia finds the objects you name in a photograph, cuts a mask for each
 one, and exports them as SVG and TIFF layers. Everything runs on your Mac.
