@@ -11,9 +11,9 @@ How to use it: the [user manual](documents/MANUAL.md).
 
 ## Installing a release build
 
-Current version: **0.1.1**, released 25 December 2026. Download
-[`Skiagrafia-0.1.1.dmg`](https://github.com/tsevis/SkiagrafiaMac/releases/download/v0.1.1/Skiagrafia-0.1.1.dmg)
-from the [v0.1.1 release](https://github.com/tsevis/SkiagrafiaMac/releases/tag/v0.1.1),
+Current version: **0.1.2**, released 25 December 2026. Download
+[`Skiagrafia-0.1.2.dmg`](https://github.com/tsevis/SkiagrafiaMac/releases/download/v0.1.2/Skiagrafia-0.1.2.dmg)
+from the [v0.1.2 release](https://github.com/tsevis/SkiagrafiaMac/releases/tag/v0.1.2),
 which also lists its SHA-256 and the core version to pair it with.
 
 The disk image holds the native app only. It is signed with a Developer ID and

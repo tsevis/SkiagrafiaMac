@@ -15,10 +15,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
-# One run per ref. The runner is a launchd agent on a Mac Studio that also
-# serves mozaix, cgmcreator, cropforge and others, so a superseded run is not
-# merely wasted -- it competes for the same CPU as every other repository.
+# One run per ref.
 #
 # Pull request pushes collapse; pushes to main do NOT. Superseding a commit
 # that is still a proposal costs nothing. Superseding one that has LANDED
@@ -32,15 +31,12 @@ permissions:
 
 jobs:
   tests:
-    # SELF-HOSTED BECAUSE THERE IS NO CHOICE, and macOS because the product
-    # is one. Since 2026-09-06 this account's hosted runners are refused for
-    # PRIVATE repositories, and this one is private. The sibling
-    # tsevis/skiagrafia is public and uses GitHub's runners for that reason.
-    runs-on: [self-hosted, macOS]
+    # NEVER A SELF-HOSTED MAC. This repository is public, so a fork's pull
+    # request would run its author's code on the owner's machine.
+    runs-on: macos-15
 
     # The whole thing is about thirty seconds of work. 20 leaves room for a
-    # cold Swift build and a pip download, and still refuses a hang -- which
-    # on a single self-hosted runner blocks this repository indefinitely.
+    # cold Swift build and a pip download, and still refuses a hang.
     timeout-minutes: 20
 
     steps:
@@ -64,8 +60,13 @@ jobs:
           repository: tsevis/skiagrafia
           path: skiagrafia
 
-      # Named, not assumed. A runner without the toolchain should say which
-      # one is missing rather than fail inside a build log.
+      # 3.13 is what the local core is locked to, and so what the helper runs on.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # Named, not assumed. A runner without the toolchain should say so
+      # rather than fail inside a build log.
       - name: The toolchain this needs
         working-directory: SkiagrafiaMac
         run: |
@@ -73,14 +74,7 @@ jobs:
             echo "::error::No swift on this runner. Install Xcode and run xcode-select --switch."
             exit 1
           fi
-          PY="$HOME/.pyenv/versions/3.12.0/bin/python3.12"
-          if [ ! -x "$PY" ]; then
-            echo "::error::This runner has no pyenv 3.12.0 at $PY. Install it with: pyenv install 3.12.0"
-            exit 1
-          fi
           swift --version
-          "$PY" --version
-          echo "PY=$PY" >> "$GITHUB_ENV"
 
       # Build and test separately, so a compile error reads as a compile error
       # rather than as a test failure.
@@ -97,7 +91,7 @@ jobs:
       - name: The engine's environment
         working-directory: SkiagrafiaMac
         run: |
-          "$PY" -m venv "$RUNNER_TEMP/engine-venv"
+          python -m venv "$RUNNER_TEMP/engine-venv"
           "$RUNNER_TEMP/engine-venv/bin/python" -m pip install --quiet --upgrade pip
           "$RUNNER_TEMP/engine-venv/bin/python" -m pip install -r Engine/requirements-dev.txt
 
