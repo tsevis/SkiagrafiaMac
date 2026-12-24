@@ -30,7 +30,9 @@ class Child(subprocess.Popen):
 class Server:
     process = None
     def start(self):
-        self.process = Child(["/bin/sleep", "60"])
+        # Its own output: holding the helper's would keep the test reading
+        # until the server ended by itself, and then find it gone.
+        self.process = Child(["/bin/sleep", "60"], stdout=subprocess.DEVNULL)
         engine._emit("server", "progress", str(self.process.pid))
 
 def serve(server):
