@@ -1,6 +1,6 @@
 # Skiagrafia for macOS: User Manual
 
-*Version 0.1.2*
+*Version 0.1.3*
 
 Skiagrafia finds the objects you name in a photograph, cuts a mask for each
 one, and exports them as SVG and TIFF layers. Everything runs on your Mac.
@@ -38,7 +38,7 @@ Local Engine**.
 
 ## 2. The window
 
-The control at the top of the left column switches between **Single Image**
+The control fixed at the top of the left column switches between **Single Image**
 and **Batch**. The left column holds the steps of a run in order, the middle
 shows your images, and the right column shows the results. The bar at the
 bottom says what the app is doing.

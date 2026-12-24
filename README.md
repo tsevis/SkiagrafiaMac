@@ -11,9 +11,9 @@ How to use it: the [user manual](documents/MANUAL.md).
 
 ## Installing a release build
 
-Current version: **0.1.2**, released 25 December 2026. Download
-[`Skiagrafia-0.1.2.dmg`](https://github.com/tsevis/SkiagrafiaMac/releases/download/v0.1.2/Skiagrafia-0.1.2.dmg)
-from the [v0.1.2 release](https://github.com/tsevis/SkiagrafiaMac/releases/tag/v0.1.2),
+Current version: **0.1.3**, released 25 December 2026. Download
+[`Skiagrafia-0.1.3.dmg`](https://github.com/tsevis/SkiagrafiaMac/releases/download/v0.1.3/Skiagrafia-0.1.3.dmg)
+from the [v0.1.3 release](https://github.com/tsevis/SkiagrafiaMac/releases/tag/v0.1.3),
 which also lists its SHA-256 and the core version to pair it with.
 
 The disk image holds the native app only. It is signed with a Developer ID and
@@ -235,7 +235,8 @@ explicit processing error; it is never turned into a rectangular substitute.
 
 ## License
 
-[MIT](LICENSE), except the Tsevis logo, which is not licensed for reuse:
-remove or replace it in modified versions. The Python core and the models are
+[MIT](LICENSE), except the Tsevis logo and the artwork (the splash image and
+everything in `Scripts/artwork`), which are not licensed for reuse: remove or
+replace them in modified versions. The Python core and the models are
 separate and have their own licences; see the
 [core's README](https://github.com/tsevis/skiagrafia#readme).
