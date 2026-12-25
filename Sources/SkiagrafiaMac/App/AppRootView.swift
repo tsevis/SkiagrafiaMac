@@ -5,6 +5,7 @@ struct AppRootView: View {
     @EnvironmentObject private var workspace: WorkspaceModel
     @EnvironmentObject private var batch: BatchModel
     @AppStorage("workspaceMode") private var workspaceModeRawValue = AppWorkspaceMode.singleImage.rawValue
+    @State private var statusBarHeight: CGFloat = 0
 
     private var workspaceMode: Binding<AppWorkspaceMode> {
         Binding(
@@ -27,8 +28,12 @@ struct AppRootView: View {
                 BatchView()
             }
         }
+        .environment(\.statusBarHeight, statusBarHeight)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             statusBar
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) {
+                    statusBarHeight = $0
+                }
         }
     }
 
